@@ -389,20 +389,32 @@ const DAYS = [
 ];
 
 const FOOD = [
-  ["Billa / Spar","קניות למטבחון: ירקות, Topfen, קוטג׳","Singerstraße 6 / Wollzeile 39","Billa Singerstraße 6 1010 Wien"],
+  ["Billa / Spar","למטבחון, וגם מקום זול למזכרות אוכל לארץ: וופלים של Manner, שמן גרעיני דלעת (Kürbiskernöl), Mozartkugeln, שוקולד מקומי, קפה Meinl ומשקה Almdudler.","Singerstraße 6 / Wollzeile 39","Billa Singerstraße 6 1010 Wien"],
   ["Café Prückel","ארוחת בוקר וינאית ועוגות","Stubenring, ליד המלון","Café Prückel Wien"],
   ["Café Diglas","ארוחת בוקר ועוגות","Wollzeile, ליד המלון","Café Diglas Wollzeile"],
   ["Vollpension","בית קפה של סבתות","רובע 4","Vollpension Wien"],
   ["Trześniewski","כריכונים פתוחים, מוסד וינאי","Dorotheergasse","Trzesniewski Dorotheergasse Wien"],
   ["Mochi","יפני וסושי. בערב להזמין מקום","Hoher Markt, 5 דקות מהמלון","Mochi Hoher Markt Wien"],
   ["Akakiko","רשת סושי עממית","כמה סניפים במרכז","Akakiko Wien"],
-  ["Miznon","ישראלי","Schulerstraße, רובע 1","Miznon Schulerstraße Wien"],
+  ["Miznon","ישראלי. כרגע כנראה סגור זמנית, כדאי לבדוק לפני","Schulerstraße, רובע 1","Miznon Schulerstraße Wien"],
   ["NENI","ישראלי־ים תיכוני","Naschmarkt","NENI Naschmarkt Wien"],
   ["Schnitzelwirt","שניצל ענק וזול","Neubaugasse, ליד Az W","Schnitzelwirt Neubaugasse Wien"],
   ["Figlmüller","השניצל המפורסם. להזמין מראש","כמה סניפים במרכז","Figlmüller Wien"],
   ["Vapiano","פסטה ופיצה מהירות","כמה סניפים במרכז","Vapiano Wien"],
   ["Bitzinger","נקניקיות ו־Käsekrainer","ליד אלברטינה","Bitzinger Albertina Wien"],
-  ["Zanoni & Zanoni","גלידה וקינוחים, פתוח גם בחורף","Lugeck, ליד סטפנספלאץ","Zanoni Zanoni Lugeck Wien"]
+  ["Zanoni & Zanoni","גלידה וקינוחים, פתוח גם בחורף","Lugeck, ליד סטפנספלאץ","Zanoni Zanoni Lugeck Wien"],
+  ["Alef Alef","מסעדה כשרה בשרית ליד בית הכנסת הגדול (Stadttempel). בדרך כלל פתוחה בערב, א׳–ה׳ 17:00–22:00. בשישי ובשבת לברר מראש.","Seitenstettengasse 2, כ־7 דקות מהמלון","Alef Alef Seitenstettengasse 2 Wien"],
+  ["Bahur Tov","כשר בשרי: ישראלי, בוכרי ואסייתי, גריל ופיתות, עם תפריט ילדים. בדרך כלל א׳–ה׳ מהצהריים או אחה״צ עד 22:00. שישי ושבת סגור.","Taborstraße 19, רובע 2, כ־20 דקות ברגל","Bahur Tov Taborstraße 19 Wien"],
+  ["Yitzy Hager","טייק אווי כשר בשרי בתוך האטליז של Hager, טוב לערב במלון.","Große Stadtgutgasse 7, רובע 2","Hager Große Stadtgutgasse 7 Wien"],
+  ["Zwölf Apostelkeller","מרתף יין עתיק בכמה קומות מתחת לאדמה, עם אוכל וינאי מסורתי. בדרך כלל פתוח כל יום 11:00–24:00.","Sonnenfelsgasse 3, כ־4 דקות מהמלון","Zwölf Apostelkeller Sonnenfelsgasse 3 Wien"],
+  ["Salm Bräu","מבשלת בירה ומסעדה במנזר לשעבר, ליד הבלוודר. בירות של הבית, צלעות ומנות לילדים. מתאים לשבת בערב אחרי השוק. פתוח כל יום 11:00–23:00.","Rennweg 8, רובע 3, ליד הבלוודר העליון","Salm Bräu Rennweg 8 Wien"],
+  ["7 Stern Bräu","מבשלת בירה ומסעדה גדולה עם אוכל ביתי. מתאים לשלישי בערב, אחרי הסיור ב־Az W. בדרך כלל פתוח מהבוקר עד חצות.","Siebensterngasse 19, רובע 7, ליד Spittelberg","7 Stern Bräu Siebensterngasse 19 Wien"],
+  ["Weinstüberl Horváth","מסבאת יין קטנה וחמה בסגנון הויריגר, פתוחה גם בחורף. בדרך כלל ג׳–שבת.","Spittelberggasse 3, רובע 7, ליד Az W","Weinstüberl Horváth Spittelberggasse 3 Wien"],
+  ["הויריגר Mayer am Pfarrplatz","מסבאת יין מסורתית של יקב, עם יין מהכרמים שלה ומזנון חם. רחוק מהמרכז, וכדאי לבדוק באתר שפתוח באותו ערב.","Pfarrplatz 2, רובע 19 (Heiligenstadt), כ־35 דקות בתחבורה ציבורית","Mayer am Pfarrplatz Wien"],
+  ["Julius Meinl am Graben","המעדנייה הגדולה בווינה: קפה Meinl, שוקולדים, ריבות ומארזי מתנה. יקר יותר, אבל שווה סיבוב. ב׳–ו׳ 8:00–19:30, שבת 9:00–18:00, סגור בראשון ובחגים (גם ב־8.12).","Graben 19, כ־8 דקות מהמלון","Julius Meinl am Graben Wien"],
+  ["Manner Shop","חנות הדגל של וופלי Manner, עם וופלים טריים מהמפעל כל בוקר ומוצרים ורודים למזכרת. פתוחה כל יום, גם בראשון, 10:00–21:00.","Stephansplatz 7, כ־5 דקות מהמלון","Manner Shop Stephansplatz Wien"],
+  ["Interspar ב־Wien Mitte","היפרמרקט גדול עם מבחר רחב למזכרות אוכל במחירי סופר.","בתוך Wien Mitte The Mall, כ־8 דקות מהמלון","Interspar Wien Mitte"],
+  ["הדוכנים ב־Naschmarkt","תבלינים, חומץ ושמן דלעת, פירות מיובשים ותה. מתאים לשבת, בביקור שם. סגור בראשון ובחג.","Naschmarkt, רובע 6","Naschmarkt Wien"]
 ];
 
 const SHOP = [
@@ -565,7 +577,25 @@ function renderDay(){
   $("#panel-day").querySelectorAll(".slot").forEach((el,i) => el.style.animationDelay = (120 + i*70) + "ms");
 }
 const GREET = ["מזל טוב יעל! Grüß Gott, וינה","יום של פונץ׳ חם, לנגוש ושווקים","הערב עולים על הגלגל הענק!","יוצאים להרפתקה מחוץ לעיר","יום חג בווינה, קניות ושניצל ענק","Auf Wiedersehen, וינה. נחזור!"];
+const FOOD_GROUPS = [
+  {id:"kosher", title:"כשר", names:["Alef Alef","Bahur Tov","Yitzy Hager"]},
+  {id:"breakfast", title:"ארוחת בוקר ובתי קפה", names:["Café Prückel","Café Diglas","Vollpension"]},
+  {id:"viennese", title:"וינאי מסורתי", names:["Figlmüller","Schnitzelwirt","Trześniewski","Bitzinger"]},
+  {id:"beerwine", title:"בירה ויין", names:["Zwölf Apostelkeller","Salm Bräu","7 Stern Bräu","Weinstüberl Horváth","הויריגר Mayer am Pfarrplatz"]},
+  {id:"asian", title:"אסייתי וסושי", names:["Mochi","Akakiko"]},
+  {id:"israeli", title:"ישראלי", names:["NENI","Miznon"]},
+  {id:"quick", title:"מהיר ומתוק", names:["Vapiano","Zanoni & Zanoni"]},
+  {id:"groceries", title:"סופרים ומעדניות", names:["Billa / Spar","Interspar ב־Wien Mitte","Julius Meinl am Graben","Manner Shop","הדוכנים ב־Naschmarkt"]}
+];
+function foodCard([n,w,where,q]){
+  return '<div class="card"><h3>'+esc(n)+'</h3><p>'+esc(w)+'</p><div class="where">'+esc(where)+'</div>'+mapLinks([["פתח במפה",q]], askBtn(n, "מה כדאי להזמין ב־" + n + " (" + where + ")? מה המחירים בערך, ומה עוד מומלץ בסביבה?"))+'</div>';
+}
 function renderFood(){
+  const used = new Set(FOOD_GROUPS.flatMap(g => g.names));
+  const groups = FOOD_GROUPS.concat([{id:"other", title:"עוד", names: FOOD.map(f => f[0]).filter(n => !used.has(n))}]);
+  $("#food").innerHTML = groups.map(g => { const items = FOOD.filter(f => g.names.includes(f[0])); return items.length ? sec("food-"+g.id, g.title, items.length + " מקומות", '<div class="food">' + items.map(foodCard).join("") + '</div>', g.id === "kosher") : ""; }).join("");
+}
+function renderFoodOld(){
   $("#food").innerHTML = FOOD.map(([n,w,where,q]) => '<div class="card"><h3>'+esc(n)+'</h3><p>'+esc(w)+'</p><div class="where">'+esc(where)+'</div>'+mapLinks([["פתח במפה",q]], askBtn(n, "מה כדאי להזמין ב־" + n + " (" + where + ")? מה המחירים בערך, ומה עוד מומלץ בסביבה?"))+'</div>').join("");
 }
 const SHOP_HOURS = {
