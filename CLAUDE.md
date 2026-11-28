@@ -16,7 +16,7 @@ https://claude.ai/artifact/XMokxB1s29AabJX2SjmAQf
 1. Read the artifact with the Artifact tool (`action: "read"`), and Read the saved HTML file it names in full.
 2. `python tools/build.py <saved artifact.html> index.html`
 3. `git diff --stat` and a look at `git diff index.html`. Tell the user in plain words what changed. If nothing changed, say so and stop.
-4. Bump the version in BOTH places to the same next number: `VERSION` in `sw.js` (`"v12"` → `"v13"`) and `APP_VERSION` in `family.js` (`"12"` → `"13"`). The number shows at the bottom of the Details tab (פרטים).
+4. Bump the version in BOTH places to the same next number: `VERSION` in `sw.js` (`"v2.0"` → `"v2.1"`) and `APP_VERSION` in `family.js` (`"2.0"` → `"2.1"`). Versions go 2.0, 2.1, 2.2… (2.0 followed 13). The number shows at the bottom of the Details tab (פרטים).
 5. Commit, then ask before pushing to `main`. After the push, GitHub Pages takes about a minute; check that `https://elad2ta.github.io/vienna-2026/sw.js` shows the new version.
 
 If the artifact can't be read, the user can describe the change in words: edit `index.html` directly (the trip data is in the `DAYS`, `FOOD`, `SHOP`, `MOVE`, `TODO_GROUPS`, `INFO`, `APPS`, `FACTS` arrays), then do steps 3–5.
