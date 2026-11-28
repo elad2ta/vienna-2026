@@ -406,25 +406,32 @@ const FOOD = [
 ];
 
 const SHOP = [
+  {id:"dept", title:"בתי כלבו", items:[
+    ["Steffl","בגדים, בשמים וקוסמטיקה, תיקים ואקססוריז, ממותגים מכל הרמות. בקומה העליונה בר עם נוף לעיר.","Kärntner Straße 19, כ־8 דקות מהמלון","Steffl Kärntner Straße 19 Wien"],
+    ["Peek & Cloppenburg","בית אופנה גדול: בגדים, נעליים ותיקים, ממותגי ביניים ועד יוקרה.","Kärntner Straße 29–33, וסניף נוסף ב־ Mariahilfer Straße 26–30","Peek Cloppenburg Kärntner Straße Wien"],
+    ["Gerngross","קניון עירוני בלב מריהילפר: רשתות אופנה וספורט, וגם סניף של dm.","Mariahilfer Straße 42–48","Gerngross Mariahilfer Straße Wien"],
+    ["Wien Mitte The Mall","הקניון הקרוב ביותר למלון: רשתות אופנה, פארם וסופר גדול (Interspar).","Landstraßer Hauptstraße 1b, מעל תחנת Wien Mitte, כ־8 דקות מהמלון","Wien Mitte The Mall"],
+    ["Ringstraßen-Galerien","קניון קטן ושקט ליד האופרה, במבנה היסטורי על הרינג.","Kärntner Ring 5–7, בסוף Kärntner Straße","Ringstraßen-Galerien Wien"]
+  ]},
   {id:"clothes", title:"בגדים", items:[
-    ["Steffl","בית כלבו עם מותגים מכל הרמות. בקומה העליונה בר עם נוף לעיר.","Kärntner Straße 19, כ־8 דקות מהמלון","Steffl Kärntner Straße 19 Wien"],
-    ["Peek & Cloppenburg","בית אופנה גדול, מותגים ביניים ויקרים.","Kärntner Straße 29–33, וסניף נוסף ב־ Mariahilfer Straße 26–30","Peek Cloppenburg Kärntner Straße Wien"],
-    ["Gerngross","קניון עירוני עם רשתות אופנה וספורט, בלב מריהילפר.","Mariahilfer Straße 42–48","Gerngross Mariahilfer Straße Wien"],
     ["H&M, Zara, Mango","הרשתות המוכרות, כמה סניפים בכל רחוב קניות.","Kärntner Straße ומריהילפר","Kärntner Straße Wien"],
     ["Urban Outfitters","אופנת רחוב וסטייל צעיר, מתאים לבנות.","Mariahilfer Straße 38–40","Urban Outfitters Mariahilfer Straße Wien"],
+    ["& Other Stories","אופנה נשית מעוצבת, מעט מעל הרשתות הרגילות.","Kärntner Straße 7, ליד סטפנספלאץ","Other Stories Kärntner Straße 7 Wien"],
+    ["Weekday","בגדי רחוב וג׳ינסים בסגנון סקנדינבי, מתאים לבנות.","Mariahilfer Straße 83","Weekday Mariahilfer Straße 83 Wien"],
     ["Lindengasse","רחוב צדדי עם בוטיקים של מעצבים צעירים.","מקביל למריהילפר, רובע 7","Lindengasse Wien"]
   ]},
   {id:"perfume", title:"פרפומריה", items:[
     ["Douglas","רשת הפרפומריה הגדולה: בשמים, קוסמטיקה ומארזי מתנה.","Kärntner Straße 17, וסניף ב־ Mariahilfer Straße 107","Douglas Kärntner Straße 17 Wien"],
+    ["Nägele & Strubell","פרפומריה וינאית היסטורית, שהייתה ספקית של החצר הקיסרי ויש לה בשמים משלה. חוויה ומזכרת מיוחדת.","Graben 27, כ־8 דקות מהמלון","Nägele Strubell Graben 27 Wien"],
     ["dm","רשת הפארם הגדולה: קוסמטיקה, טיפוח ובשמים במחירים נוחים, ומותג הבית Balea.","Rotenturmstraße 12, כ־5 דקות מהמלון. סניפים גם ב־ Mariahilfer Straße 20 ובתוך Gerngross","dm Rotenturmstraße 12 Wien"],
+    ["Müller","פארם גדול עם מחלקת בשמים של מותגים, לרוב במחירים נמוכים מבפרפומריות. יש גם צעצועים וכלי כתיבה.","Mariahilfer Straße 97","Müller Mariahilfer Straße 97 Wien"],
     ["Notino","החנות הפיזית היחידה בווינה של אתר הבשמים. רחוקה מהמרכז, בקניון מחוץ לעיר העתיקה.","קניון Donau Zentrum, Wagramer Straße 81. כ־20 דקות ב־U1 מסטפנספלאץ לתחנת Kagran","Notino Donau Zentrum Wien"],
     ["BIPA","רשת פארם מקומית וזולה יותר, לקוסמטיקה ומוצרי טיפוח.","Kärntner Straße 1, וסניפים במריהילפר","BIPA Kärntner Straße 1 Wien"],
-    ["Steffl","בית הכלבו מוכר גם בשמים וקוסמטיקה של מותגים.","Kärntner Straße 19","Steffl Kärntner Straße 19 Wien"],
     ["דיוטי פרי בשדה","כדאי לצלם מחירים בעיר ולהשוות ביום הטיסה.","שדה התעופה, אחרי הבידוק","Flughafen Wien"]
   ]},
   {id:"bags", title:"תיקים", items:[
     ["R. Horn's","תיקי עור וינאיים בעבודת יד, בסגנון מודרני. מזכרת מקומית אמיתית.","Bräunerstraße 7, ליד Graben. שבת עד 17:00","R. Horn's Bräunerstraße 7 Wien"],
-    ["Steffl ו־P&C","מחלקות תיקים גדולות עם מותגים בכל טווח מחירים.","Kärntner Straße","Steffl Kärntner Straße 19 Wien"],
+    ["Taschner Alexander","סדנת תיקי עור קטנה של אומן מקומי.","Kaiserstraße 8, רובע 7, ליד מריהילפר","Taschner Alexander Kaiserstraße 8 Wien"],
     ["Goldenes Quartier ו־Kohlmarkt","בוטיקים של מותגי יוקרה. גם סתם להסתכל בחלונות זה חוויה.","כ־11 דקות מהמלון","Goldenes Quartier Wien"]
   ]}
 ];
@@ -562,6 +569,13 @@ function renderFood(){
   $("#food").innerHTML = FOOD.map(([n,w,where,q]) => '<div class="card"><h3>'+esc(n)+'</h3><p>'+esc(w)+'</p><div class="where">'+esc(where)+'</div>'+mapLinks([["פתח במפה",q]], askBtn(n, "מה כדאי להזמין ב־" + n + " (" + where + ")? מה המחירים בערך, ומה עוד מומלץ בסביבה?"))+'</div>').join("");
 }
 const SHOP_HOURS = {
+  "Wien Mitte The Mall":"ב׳–ו׳ 9:00–20:00 · שבת 9:00–18:00",
+  "Ringstraßen-Galerien":"ב׳–ו׳ 10:00–19:00 · שבת 10:00–18:00",
+  "& Other Stories":"ב׳–ו׳ 10:00–20:00 · שבת 9:30–18:00",
+  "Weekday":"בערך ב׳–ו׳ עד 19:00–20:00 · שבת עד 18:00",
+  "Nägele & Strubell":"בערך ב׳–ו׳ עד 18:30–19:00 · שבת עד 18:00",
+  "Müller":"בערך ב׳–ו׳ עד 19:00–20:00 · שבת עד 18:00",
+  "Taschner Alexander":"ג׳–ו׳ 9:00–12:00 ו־14:00–18:00 · סגור בשני ובסוף השבוע",
   "Steffl":"ב׳–ו׳ 10:00–20:00 · שבת 10:00–18:00",
   "Peek & Cloppenburg":"ב־Kärntner: ב׳–ו׳ 10:00–20:00. במריהילפר: ב׳–ד׳ עד 19:00, ה׳–ו׳ עד 20:00. שבת 10:00–18:00",
   "Gerngross":"ב׳–ד׳ 9:30–19:00 · ה׳–ו׳ 9:30–20:00 · שבת 9:30–18:00",
