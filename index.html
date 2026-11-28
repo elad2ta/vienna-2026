@@ -235,6 +235,12 @@ nav.tabs button.hasNew::after{content:"";position:absolute;top:3px;left:3px;widt
   <main>
     <section class="panel" id="panel-day"></section>
 
+    <section class="panel" id="panel-shop" hidden>
+      <h2>קניות</h2>
+      <p class="lead">החנויות פתוחות בימים שני–שישי עד 19:00–20:00 ובשבת עד 18:00. בראשון סגור, ובחג ב־8.12 פתוח 10:00–18:00. בקנייה מעל €75 בחנות אחת, לבקש טופס Tax Free.</p>
+      <div id="shop"></div>
+    </section>
+
     <section class="panel" id="panel-food" hidden>
       <h2>איפה אוכלים</h2>
       <p class="lead">רוב הבקרים במטבחון. כדאי לבדוק שעות פתיחה במפות לפני שיוצאים.</p>
@@ -311,6 +317,7 @@ nav.tabs button.hasNew::after{content:"";position:absolute;top:3px;left:3px;widt
     <button data-panel="day" aria-selected="true">ימים</button>
     <button data-panel="net">אינטרנט</button>
     <button data-panel="sos" class="sostab">חירום</button>
+    <button data-panel="shop">קניות</button>
     <button data-panel="food">אוכל</button>
     <button data-panel="move">תחבורה</button>
     <button data-panel="photo">תמונות</button>
@@ -396,6 +403,30 @@ const FOOD = [
   ["Vapiano","פסטה ופיצה מהירות","כמה סניפים במרכז","Vapiano Wien"],
   ["Bitzinger","נקניקיות ו־Käsekrainer","ליד אלברטינה","Bitzinger Albertina Wien"],
   ["Zanoni & Zanoni","גלידה וקינוחים, פתוח גם בחורף","Lugeck, ליד סטפנספלאץ","Zanoni Zanoni Lugeck Wien"]
+];
+
+const SHOP = [
+  {id:"clothes", title:"בגדים", items:[
+    ["Steffl","בית כלבו עם מותגים מכל הרמות. בקומה העליונה בר עם נוף לעיר.","Kärntner Straße 19, כ־8 דקות מהמלון","Steffl Kärntner Straße 19 Wien"],
+    ["Peek & Cloppenburg","בית אופנה גדול, מותגים ביניים ויקרים.","Kärntner Straße 29–33, וסניף נוסף ב־ Mariahilfer Straße 26–30","Peek Cloppenburg Kärntner Straße Wien"],
+    ["Gerngross","קניון עירוני עם רשתות אופנה וספורט, בלב מריהילפר.","Mariahilfer Straße 42–48","Gerngross Mariahilfer Straße Wien"],
+    ["H&M, Zara, Mango","הרשתות המוכרות, כמה סניפים בכל רחוב קניות.","Kärntner Straße ומריהילפר","Kärntner Straße Wien"],
+    ["Urban Outfitters","אופנת רחוב וסטייל צעיר, מתאים לבנות.","Mariahilfer Straße 38–40","Urban Outfitters Mariahilfer Straße Wien"],
+    ["Lindengasse","רחוב צדדי עם בוטיקים של מעצבים צעירים.","מקביל למריהילפר, רובע 7","Lindengasse Wien"]
+  ]},
+  {id:"perfume", title:"פרפומריה", items:[
+    ["Douglas","רשת הפרפומריה הגדולה: בשמים, קוסמטיקה ומארזי מתנה.","Kärntner Straße 17, וסניף ב־ Mariahilfer Straße 107","Douglas Kärntner Straße 17 Wien"],
+    ["dm","רשת הפארם הגדולה: קוסמטיקה, טיפוח ובשמים במחירים נוחים, ומותג הבית Balea.","Rotenturmstraße 12, כ־5 דקות מהמלון. סניפים גם ב־ Mariahilfer Straße 20 ובתוך Gerngross","dm Rotenturmstraße 12 Wien"],
+    ["Notino","החנות הפיזית היחידה בווינה של אתר הבשמים. רחוקה מהמרכז, בקניון מחוץ לעיר העתיקה.","קניון Donau Zentrum, Wagramer Straße 81. כ־20 דקות ב־U1 מסטפנספלאץ לתחנת Kagran","Notino Donau Zentrum Wien"],
+    ["BIPA","רשת פארם מקומית וזולה יותר, לקוסמטיקה ומוצרי טיפוח.","Kärntner Straße 1, וסניפים במריהילפר","BIPA Kärntner Straße 1 Wien"],
+    ["Steffl","בית הכלבו מוכר גם בשמים וקוסמטיקה של מותגים.","Kärntner Straße 19","Steffl Kärntner Straße 19 Wien"],
+    ["דיוטי פרי בשדה","כדאי לצלם מחירים בעיר ולהשוות ביום הטיסה.","שדה התעופה, אחרי הבידוק","Flughafen Wien"]
+  ]},
+  {id:"bags", title:"תיקים", items:[
+    ["R. Horn's","תיקי עור וינאיים בעבודת יד, בסגנון מודרני. מזכרת מקומית אמיתית.","Bräunerstraße 7, ליד Graben. שבת עד 17:00","R. Horn's Bräunerstraße 7 Wien"],
+    ["Steffl ו־P&C","מחלקות תיקים גדולות עם מותגים בכל טווח מחירים.","Kärntner Straße","Steffl Kärntner Straße 19 Wien"],
+    ["Goldenes Quartier ו־Kohlmarkt","בוטיקים של מותגי יוקרה. גם סתם להסתכל בחלונות זה חוויה.","כ־11 דקות מהמלון","Goldenes Quartier Wien"]
+  ]}
 ];
 
 const MOVE = [
@@ -530,6 +561,25 @@ const GREET = ["מזל טוב יעל! Grüß Gott, וינה","יום של פונ
 function renderFood(){
   $("#food").innerHTML = FOOD.map(([n,w,where,q]) => '<div class="card"><h3>'+esc(n)+'</h3><p>'+esc(w)+'</p><div class="where">'+esc(where)+'</div>'+mapLinks([["פתח במפה",q]], askBtn(n, "מה כדאי להזמין ב־" + n + " (" + where + ")? מה המחירים בערך, ומה עוד מומלץ בסביבה?"))+'</div>').join("");
 }
+const SHOP_HOURS = {
+  "Steffl":"ב׳–ו׳ 10:00–20:00 · שבת 10:00–18:00",
+  "Peek & Cloppenburg":"ב־Kärntner: ב׳–ו׳ 10:00–20:00. במריהילפר: ב׳–ד׳ עד 19:00, ה׳–ו׳ עד 20:00. שבת 10:00–18:00",
+  "Gerngross":"ב׳–ד׳ 9:30–19:00 · ה׳–ו׳ 9:30–20:00 · שבת 9:30–18:00",
+  "H&M, Zara, Mango":"בערך ב׳–ו׳ מ־9:30–10:00 עד 19:00–20:00 · שבת עד 18:00",
+  "Urban Outfitters":"ב׳–ד׳ 9:30–19:00 · ה׳–ו׳ 9:30–20:00 · שבת 9:30–18:00",
+  "Lindengasse":"בוטיקים קטנים, בדרך כלל עד 18:00–19:00, בשבת עד 17:00–18:00",
+  "Douglas":"בערך ב׳–ו׳ עד 19:00–20:00 · שבת עד 18:00",
+  "dm":"בערך ב׳–ו׳ 8:00–19:00 · שבת עד 18:00 · ב־8.12 כנראה פתוח 10:00–18:00",
+  "Notino":"ב׳–ו׳ 9:00–20:00 · שבת 9:00–18:00",
+  "BIPA":"בערך ב׳–ו׳ עד 19:00 · שבת עד 18:00 · ב־8.12 כנראה סגור",
+  "דיוטי פרי בשדה":"פתוח בשעות הטיסות",
+  "R. Horn's":"ב׳–ו׳ 10:00–18:30 · שבת 10:00–17:00",
+  "Steffl ו־P&C":"ב׳–ו׳ 10:00–20:00 · שבת 10:00–18:00",
+  "Goldenes Quartier ו־Kohlmarkt":"ב׳–שבת 10:00–18:00"
+};
+function renderShop(){
+  $("#shop").innerHTML = SHOP.map(g => sec("shop-"+g.id, g.title, g.items.length + " מקומות", '<div class="food">' + g.items.map(([n,w,where,q]) => '<div class="card"><h3>'+esc(n)+'</h3><p>'+esc(w)+'</p>'+(SHOP_HOURS[n]?'<div class="where" style="color:var(--muted)">🕒 '+esc(SHOP_HOURS[n])+'</div>':'')+'<div class="where">'+esc(where)+'</div>'+mapLinks([["פתח במפה",q]], askBtn(n, "מה כדאי לחפש ב־" + n + " (" + where + ") בקניות של " + g.title + "? מה רמת המחירים, ואילו חנויות דומות יש בסביבה?"))+'</div>').join("") + '</div>', true)).join("");
+}
 function numRow(num){
   return '<div class="row" style="margin-top:6px"><span class="num">'+esc(num)+'</span><button class="copy" data-copy="'+esc(num)+'">העתק</button></div>';
 }
@@ -646,7 +696,7 @@ function showPanel(name){
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => showPanel(b.dataset.panel));
 
 $("#status").textContent = statusText();
-renderDays(); renderDay(); renderFood(); renderMove(); renderSOS(); renderInfo(); renderTodo();
+renderDays(); renderDay(); renderShop(); renderFood(); renderMove(); renderSOS(); renderInfo(); renderTodo();
 buildLights(); addEventListener("resize", buildLights); startSnow();
 
 let sampleFn = null, askCtl = null, curAsk = null;
