@@ -7,7 +7,7 @@ The trip plan is written in a claude.ai page (artifact), and this app is built f
 https://claude.ai/artifact/XMokxB1s29AabJX2SjmAQf
 
 ## Rules
-- Always propose first and wait for a clear yes before acting. Ask again before every `git push` (a push publishes to the live app).
+- Always propose first and wait for a clear yes before acting. Exception: "update from the chat" (לעדכן) is already approved end to end, including the push to `main`: do steps 1–5 without asking, then tell the user what changed.
 - This repo and the site are public: never add flight numbers, contact-person names, phone numbers of people, or the family code. The family code lives only in the Firestore rules, never in the repo, and you never ask for it.
 - Don't mention WhatsApp or Google Photos anywhere in the app.
 - Reply to the user in Hebrew, short and simple.
@@ -17,7 +17,7 @@ https://claude.ai/artifact/XMokxB1s29AabJX2SjmAQf
 2. `python tools/build.py <saved artifact.html> index.html`
 3. `git diff --stat` and a look at `git diff index.html`. Tell the user in plain words what changed. If nothing changed, say so and stop.
 4. Bump the version in BOTH places to the same next number: `VERSION` in `sw.js` (`"v2.0"` → `"v2.1"`) and `APP_VERSION` in `family.js` (`"2.0"` → `"2.1"`). Versions go 2.0, 2.1, 2.2… (2.0 followed 13). The number shows at the bottom of the Details tab (פרטים).
-5. Commit, then ask before pushing to `main`. After the push, GitHub Pages takes about a minute; check that `https://elad2ta.github.io/vienna-2026/sw.js` shows the new version.
+5. Commit and push to `main` (no need to ask; the user approved this). After the push, GitHub Pages takes about a minute; check that `https://elad2ta.github.io/vienna-2026/sw.js` shows the new version.
 
 If the artifact can't be read, the user can describe the change in words: edit `index.html` directly (the trip data is in the `DAYS`, `FOOD`, `SHOP`, `MOVE`, `TODO_GROUPS`, `INFO`, `APPS`, `FACTS` arrays), then do steps 3–5.
 
