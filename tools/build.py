@@ -35,6 +35,7 @@ script = soft_replace(script, "ומסונכרנים בין המכשירים של
 # Privacy: the site and this repo are public. No flight numbers and no contact-person names.
 script = re.sub(r"(בלו בירד) [A-Z0-9]{2}\d{2,4}", r"\1", script)
 script = re.sub(r"\s*איש קשר:[^.\"]*\.", "", script)
+script = re.sub(r"(למייל|במייל) של [^\s.\"]+", r"\1", script)   # "sent to X's email" -> "sent by email"
 for pat in (r"\b[A-Z0-9]{2}\d{3,4}\b(?=[^\"]*שישי)", r"איש קשר"):
     m = re.search(pat, body + script)
     assert not m, "privacy: remove by hand: " + m.group(0)
