@@ -24,10 +24,10 @@ const phMsg = t => { $("#phMsg").textContent = t || ""; };
 const chMsg = t => { $("#chMsg").textContent = t || ""; };
 
 // Keep in step with VERSION in sw.js.
-const APP_VERSION = "2.4";
+const APP_VERSION = "2.5";
 $("#panel-info").insertAdjacentHTML("beforeend", '<p class="note" style="text-align:center">גרסת האפליקציה: ' + APP_VERSION + '</p>');
 
-$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. לוחצים על תמונה כדי להגדיל, לשמור או למחוק.";
+$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי שעת הצילום. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק.";
 $("#panel-chat .lead").textContent = "הודעות בין כל בני המשפחה. כשמגיעה הודעה חדשה מופיעה נקודה אדומה על הלשונית.";
 
 // Day picker for uploads.
@@ -96,27 +96,58 @@ function showJoin(){
 }
 
 /* ---------- photos ---------- */
+// Capture time is kept in the photo id ("p<upload>_<taken>...") so no new fields are needed.
+const phTaken = p => { const m = /^p\d+_(\d+)/.exec(p.id || ""); return m ? +m[1] : (p.ts || 0); };
+const phWhen = p => { try { return new Intl.DateTimeFormat("he-IL", {weekday:"short", day:"numeric", month:"numeric", hour:"2-digit", minute:"2-digit", timeZone:"Europe/Vienna"}).format(new Date(phTaken(p))); } catch (e) { return ""; } };
+const phName = id => (id && id === uid) ? "אני" : (names[id] || "מישהו");
+const dayIdx = p => { const i = DAYS.findIndex(d => d.label === p.day); return i < 0 ? 99 : i; };
+let phWho = "all", lbList = [], lbIdx = 0;
+function phVisible(){
+  return photos.filter(p => p.thumb && (phFilter === "all" || p.day === phFilter) && (phWho === "all" || (p.by || "") === phWho))
+    .sort((a, b) => dayIdx(a) - dayIdx(b) || phTaken(a) - phTaken(b));
+}
 function renderPhotos(){
   $("#phFilter").innerHTML = ["all"].concat(DAYS.map(d => d.label)).map(k => '<button type="button" class="chip'+(phFilter===k?' on':'')+'" data-f="'+k+'">'+(k==="all"?"הכול":esc(k))+'</button>').join("");
   $("#phFilter").querySelectorAll(".chip").forEach(b => b.onclick = () => { phFilter = b.dataset.f; renderPhotos(); });
-  const list = photos.filter(p => p.thumb && (phFilter === "all" || p.day === phFilter));
+  const people = [...new Set(photos.filter(p => p.thumb).map(p => p.by || ""))];
+  if (phWho !== "all" && !people.includes(phWho)) phWho = "all";
+  $("#phWho").innerHTML = people.length > 1 ? ["all"].concat(people).map(k => '<button type="button" class="chip'+(phWho===k?' on':'')+'" data-w="'+esc(k)+'">'+(k==="all"?"צילמו: כולם":"📷 "+esc(phName(k)))+'</button>').join("") : "";
+  $("#phWho").querySelectorAll(".chip").forEach(b => b.onclick = () => { phWho = b.dataset.w; renderPhotos(); });
+  const list = phVisible();
   $("#phEmpty").hidden = list.length > 0;
-  $("#pgrid").innerHTML = list.map(p => '<button type="button" data-p="'+esc(p.id)+'" aria-label="תמונה מ־'+esc(p.day||"")+'"><img loading="lazy" alt="" src="'+p.thumb+'"></button>').join("");
+  let html = "", last = null;
+  list.forEach(p => {
+    if (p.day !== last) { const d = DAYS.find(x => x.label === p.day); html += '<div class="phsep">'+esc(d ? d.dow+" "+d.label+": "+d.title : (p.day || ""))+'</div>'; last = p.day; }
+    html += '<button type="button" data-p="'+esc(p.id)+'" aria-label="תמונה, '+esc(phWhen(p))+'"><img loading="lazy" alt="" src="'+p.thumb+'"></button>';
+  });
+  $("#pgrid").innerHTML = html;
 }
 $("#pgrid").addEventListener("click", e => { const b = e.target.closest("button[data-p]"); if (b) openLb(b.dataset.p); });
-async function openLb(id){
-  lbCur = photos.find(p => p.id === id); if (!lbCur) return;
-  const cur = lbCur;
+function openLb(id){
+  lbList = phVisible(); lbIdx = lbList.findIndex(p => p.id === id); if (lbIdx < 0) return;
+  showLb(); $("#lb").hidden = false; $("#lbClose").focus();
+}
+async function showLb(){
+  const cur = lbCur = lbList[lbIdx]; if (!cur) return;
   $("#lbImg").src = cur.thumb; $("#lbFull").hidden = true;
-  const d = DAYS.find(x => x.label === cur.day);
-  $("#lbCap").textContent = (d ? d.dow + " " + d.label : "") + (names[cur.by] ? " · " + names[cur.by] : "");
+  $("#lbCap").textContent = [phWhen(cur), "📷 " + phName(cur.by)].filter(Boolean).join(" · ");
+  $("#lbCount").textContent = (lbIdx + 1) + " / " + lbList.length;
+  $("#lbPrev").disabled = lbIdx <= 0; $("#lbNext").disabled = lbIdx >= lbList.length - 1;
   $("#lbDel").hidden = false; delArm = false; $("#lbDel").textContent = "מחק";
-  $("#lb").hidden = false; $("#lbClose").focus();
   try {
     const s = await getDoc(doc(db, "photoFull", cur.id));
     if (lbCur === cur && s.exists()) { const src = s.data().data; $("#lbImg").src = src; $("#lbFull").href = src; $("#lbFull").download = "vienna-" + (cur.day || "") + ".jpg"; $("#lbFull").hidden = false; }
   } catch (e) {}
 }
+function lbStep(d){ const n = lbIdx + d; if (n < 0 || n >= lbList.length) return; lbIdx = n; showLb(); }
+$("#lbPrev").onclick = () => lbStep(-1);
+$("#lbNext").onclick = () => lbStep(1);
+document.addEventListener("keydown", e => { if ($("#lb").hidden) return; if (e.key === "ArrowLeft") lbStep(1); else if (e.key === "ArrowRight") lbStep(-1); });
+(function(){ let x0 = null, y0 = 0; const el = $("#lb");
+  el.addEventListener("touchstart", e => { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, {passive:true});
+  el.addEventListener("touchend", e => { if (x0 === null) return; const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) lbStep(dx < 0 ? 1 : -1); });
+})();
 function closeLb(){ $("#lb").hidden = true; $("#lbImg").removeAttribute("src"); lbCur = null; }
 $("#lbFull").textContent = "שמירה";
 $("#lbClose").onclick = closeLb;
@@ -137,6 +168,32 @@ $("#lbDel").onclick = async () => {
     alert("המחיקה לא הצליחה (" + (e && e.code || "שגיאה") + "). בדקו את החיבור לאינטרנט ונסו שוב.");
   }
 };
+// Capture time from the photo (EXIF, Vienna winter time).
+async function exifTaken(f){
+  try {
+    const buf = await f.slice(0, 256 * 1024).arrayBuffer(); const v = new DataView(buf);
+    if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return 0;
+    let o = 2;
+    while (o + 10 < v.byteLength) {
+      const m = v.getUint16(o), len = v.getUint16(o + 2);
+      if (m === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {
+        const t = o + 10, le = v.getUint16(t) === 0x4949;
+        const g16 = p => v.getUint16(t + p, le), g32 = p => v.getUint32(t + p, le);
+        const find = (ifd, tags) => { const out = {}; const n = g16(ifd); for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; const tag = g16(e); if (tags.includes(tag)) out[tag] = e; } return out; };
+        const str = e => { const cnt = g32(e + 4); const off = cnt > 4 ? g32(e + 8) : e + 8; let s = ""; for (let i = 0; i < cnt - 1 && t + off + i < v.byteLength; i++) s += String.fromCharCode(v.getUint8(t + off + i)); return s; };
+        const a = find(g32(4), [0x0132, 0x8769]);
+        let s = "";
+        if (a[0x8769] !== undefined) { const b = find(g32(a[0x8769] + 8), [0x9003, 0x9004]); if (b[0x9003] !== undefined) s = str(b[0x9003]); else if (b[0x9004] !== undefined) s = str(b[0x9004]); }
+        if (!s && a[0x0132] !== undefined) s = str(a[0x0132]);
+        const mm = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(s);
+        return mm ? Date.UTC(+mm[1], +mm[2] - 1, +mm[3], +mm[4], +mm[5], +mm[6]) - 3600000 : 0;
+      }
+      if ((m & 0xFF00) !== 0xFF00 || m === 0xFFDA) break;
+      o += 2 + len;
+    }
+  } catch (e) {}
+  return 0;
+}
 async function toJpeg(file, maxSide, quality){
   let bmp; try { bmp = await createImageBitmap(file, {imageOrientation:"from-image"}); } catch (e) { bmp = await createImageBitmap(file); }
   const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
@@ -156,7 +213,8 @@ $("#phIn").onchange = async e => {
   for (let i = 0; i < files.length; i++) {
     phMsg("מעלה " + (i+1) + " מתוך " + files.length + "...");
     try {
-      const id = "p" + Date.now() + Math.random().toString(36).slice(2,7), ts = Date.now();
+      const ts = Date.now(), taken = (await exifTaken(files[i])) || files[i].lastModified || ts;
+      const id = "p" + ts + "_" + taken + Math.random().toString(36).slice(2,7);
       const [thumb, full] = [await toJpeg(files[i], 360, .7), await fullImage(files[i])];
       const b = writeBatch(db);
       b.set(doc(db, "photos", id), { thumb, day, by: uid, ts });
