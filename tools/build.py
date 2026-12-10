@@ -40,6 +40,11 @@ for pat in (r"\b[A-Z0-9]{2}\d{3,4}\b(?=[^\"]*שישי)", r"איש קשר"):
     m = re.search(pat, body + script)
     assert not m, "privacy: remove by hand: " + m.group(0)
 
+# Only real copy buttons (with data-copy) copy; other .copy-styled buttons (photo viewer) keep their own text.
+old = 'const b = e.target.closest(".copy"); if (!b) return;'
+assert old in script, "copy handler changed in the artifact"
+script = script.replace(old, 'const b = e.target.closest(".copy[data-copy]"); if (!b) return;')
+
 # Photos and chat: keep the artifact's markup; family.js (module) replaces its Claude-storage code.
 a = script.index("/* Shared trip photos")
 b = script.index("})();", script.index('db.collection("photos")')) + len("})();")

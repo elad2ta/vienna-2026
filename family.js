@@ -24,7 +24,7 @@ const phMsg = t => { $("#phMsg").textContent = t || ""; };
 const chMsg = t => { $("#chMsg").textContent = t || ""; };
 
 // Keep in step with VERSION in sw.js.
-const APP_VERSION = "2.6";
+const APP_VERSION = "2.7";
 $("#panel-info").insertAdjacentHTML("beforeend", '<p class="note" style="text-align:center">גרסת האפליקציה: ' + APP_VERSION + '</p>');
 
 $("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק.";
@@ -97,6 +97,9 @@ const phName = id => (id && id === uid) ? "אני" : (names[id] || "מישהו")
 const dayIdx = p => { const i = DAYS.findIndex(d => d.label === p.day); return i < 0 ? 99 : i; };
 const viennaDate = ms => { try { return new Intl.DateTimeFormat("en-CA", {timeZone:"Europe/Vienna"}).format(new Date(ms)); } catch (e) { return new Date(ms).toISOString().slice(0,10); } };
 const phDayFor = ms => { const d = DAYS.find(x => x.date === viennaDate(ms)); return d ? d.label : ""; };
+const phAR = {};
+const phFlex = ar => "flex:" + ar.toFixed(3) + " 1 " + Math.round(ar * 110) + "px;aspect-ratio:" + ar.toFixed(3);
+document.head.insertAdjacentHTML("beforeend", "<style>.pgrid{display:block}.prow{display:flex;flex-wrap:wrap;gap:4px}.prow::after{content:'';flex:999 1 0}.pgrid .prow button{aspect-ratio:auto;min-width:0}.pgrid img{object-fit:cover}</style>");
 let phWho = "all", lbList = [], lbIdx = 0;
 function phVisible(){
   return photos.filter(p => p.thumb && (phFilter === "all" || p.day === phFilter) && (phWho === "all" || (p.by || "") === phWho))
@@ -114,10 +117,16 @@ function renderPhotos(){
   $("#phEmpty").hidden = list.length > 0;
   let html = "", last = null;
   list.forEach(p => {
-    if (p.day !== last) { const d = DAYS.find(x => x.label === p.day); html += '<div class="phsep">'+esc(d ? d.dow+" "+d.label+": "+d.title : "מחוץ לימי הטיול")+'</div>'; last = p.day; }
-    html += '<button type="button" data-p="'+esc(p.id)+'" aria-label="תמונה, '+esc(phWhen(p))+'"><img loading="lazy" alt="" src="'+p.thumb+'"></button>';
+    if (p.day !== last) { if (last !== null) html += '</div>'; const d = DAYS.find(x => x.label === p.day); html += '<div class="phsep">'+esc(d ? d.dow+" "+d.label+": "+d.title : "מחוץ לימי הטיול")+'</div><div class="prow">'; last = p.day; }
+    html += '<button type="button" data-p="'+esc(p.id)+'" style="'+phFlex(phAR[p.id] || 1)+'" aria-label="תמונה, '+esc(phWhen(p))+'"><img loading="lazy" alt="" src="'+p.thumb+'"></button>';
   });
+  if (last !== null) html += '</div>';
   $("#pgrid").innerHTML = html;
+  // Keep each photo's own shape: rows are justified, widths follow the width/height ratio.
+  $("#pgrid").querySelectorAll("img").forEach(im => {
+    const fit = () => { const ar = im.naturalWidth / im.naturalHeight; if (!ar) return; const b = im.parentElement; phAR[b.dataset.p] = ar; b.style.cssText = phFlex(ar); };
+    if (im.complete) fit(); else im.onload = fit;
+  });
 }
 $("#pgrid").addEventListener("click", e => { const b = e.target.closest("button[data-p]"); if (b) openLb(b.dataset.p); });
 function openLb(id){

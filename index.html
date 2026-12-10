@@ -745,7 +745,7 @@ function startSnow(){
 }
 
 document.addEventListener("click", e => {
-  const b = e.target.closest(".copy"); if (!b) return;
+  const b = e.target.closest(".copy[data-copy]"); if (!b) return;
   const txt = b.dataset.copy;
   const ok = () => { b.textContent = "הועתק"; setTimeout(()=>b.textContent="העתק",1500); };
   try { navigator.clipboard.writeText(txt).then(ok).catch(()=>selectNum(b)); } catch(err){ selectNum(b); }
