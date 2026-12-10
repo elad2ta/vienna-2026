@@ -24,7 +24,7 @@ const phMsg = t => { $("#phMsg").textContent = t || ""; };
 const chMsg = t => { $("#chMsg").textContent = t || ""; };
 
 // Keep in step with VERSION in sw.js.
-const APP_VERSION = "3.0";
+const APP_VERSION = "3.1";
 $("#panel-info").insertAdjacentHTML("beforeend", '<p class="note" style="text-align:center">גרסת האפליקציה: ' + APP_VERSION + '</p>');
 
 $("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק. לחיצה ארוכה על תמונה מאפשרת לבחור כמה תמונות, לשמור אותן בטלפון או למחוק אותן יחד. כדי שיופיע גם מקום הצילום, מעלים דרך ״מהקבצים״.";
@@ -92,7 +92,11 @@ function showJoin(){
 /* ---------- photos ---------- */
 // Capture time is kept in the photo id ("p<upload>_<taken>...") so no new fields are needed.
 const phTaken = p => { const m = /^p\d+_(\d+)/.exec(p.id || ""); return m ? +m[1] : (p.ts || 0); };
-const phWhen = p => { try { return new Intl.DateTimeFormat("he-IL", {weekday:"short", day:"numeric", month:"numeric", hour:"2-digit", minute:"2-digit", timeZone:"Europe/Vienna"}).format(new Date(phTaken(p))); } catch (e) { return ""; } };
+const phWhen = p => {
+  const d = DAYS.find(x => x.label === p.day), dayTxt = d ? d.dow + " " + d.label : "";
+  if (!/^p\d+_\d+(?!\d|n)/.test(p.id || "")) return dayTxt;   // older uploads and photos without a capture time: no hour
+  try { return new Intl.DateTimeFormat("he-IL", {weekday:"short", day:"numeric", month:"numeric", hour:"2-digit", minute:"2-digit", timeZone:"Europe/Vienna"}).format(new Date(phTaken(p))); } catch (e) { return dayTxt; }
+};
 const phName = id => (id && id === uid) ? "אני" : (names[id] || "מישהו");
 const dayIdx = p => { const i = DAYS.findIndex(d => d.label === p.day); return i < 0 ? 99 : i; };
 const viennaDate = ms => { try { return new Intl.DateTimeFormat("en-CA", {timeZone:"Europe/Vienna"}).format(new Date(ms)); } catch (e) { return new Date(ms).toISOString().slice(0,10); } };
@@ -117,10 +121,12 @@ async function phPlace(gps){
   } catch (e) { return ""; }
 }
 const phFlex = ar => "flex:" + ar.toFixed(3) + " 1 " + Math.round(ar * 110) + "px;aspect-ratio:" + ar.toFixed(3);
-document.head.insertAdjacentHTML("beforeend", "<style>.pgrid{display:block}.prow{display:flex;flex-wrap:wrap;gap:4px}.prow::after{content:'';flex:999 1 0}.pgrid .prow button{aspect-ratio:auto;min-width:0}.pgrid img{object-fit:cover;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;pointer-events:none}.pgrid .prow button{position:relative;-webkit-touch-callout:none;user-select:none}.pgrid.selmode{padding-bottom:80px}.pgrid.selmode .prow button{opacity:.8}.pgrid .prow button.sel{opacity:1;outline:4px solid var(--accent);outline-offset:-4px}.pgrid .prow button.sel::after{content:'✓';position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}.selbar{position:fixed;left:8px;right:8px;max-width:624px;margin:0 auto!important;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:7;box-shadow:0 4px 16px rgba(0,0,0,.25);display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--surface);border:2px solid var(--accent);border-radius:12px;padding:8px 10px;margin:6px 0}.selbar #selN{font-weight:700;margin-inline-end:auto}.selbar #selSave{background:var(--pine)}</style>");
+document.head.insertAdjacentHTML("beforeend", "<style>.pgrid{display:block}.prow{display:flex;flex-wrap:wrap;gap:4px}.prow::after{content:'';flex:999 1 0}.pgrid .prow button{aspect-ratio:auto;min-width:0}.lightbox img#lbImg{width:100%;height:78vh;max-height:78vh;object-fit:contain;border-radius:0}.pgrid img{object-fit:cover;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;pointer-events:none}.pgrid .prow button{position:relative;-webkit-touch-callout:none;user-select:none}.pgrid.selmode{padding-bottom:80px}.pgrid.selmode .prow button{opacity:.8}.pgrid .prow button.sel{opacity:1;outline:4px solid var(--accent);outline-offset:-4px}.pgrid .prow button.sel::after{content:'✓';position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}.selbar{position:fixed;left:8px;right:8px;max-width:624px;margin:0 auto!important;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:7;box-shadow:0 4px 16px rgba(0,0,0,.25);display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--surface);border:2px solid var(--accent);border-radius:12px;padding:8px 10px;margin:6px 0}.selbar #selN{font-weight:700;margin-inline-end:auto}.selbar #selSave{background:var(--pine)}</style>");
 let phWho = "all", lbList = [], lbIdx = 0;
+function phDupes(id){ const p = photos.find(x => x.id === id); return p ? photos.filter(x => x.thumb === p.thumb).map(x => x.id) : [id]; }
 function phVisible(){
-  return photos.filter(p => p.thumb && (phFilter === "all" || p.day === phFilter) && (phWho === "all" || (p.by || "") === phWho))
+  const seen = new Set();
+  return photos.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).filter(p => { if (!p.thumb || seen.has(p.thumb)) return false; seen.add(p.thumb); return true; }).filter(p => p.thumb && (phFilter === "all" || p.day === phFilter) && (phWho === "all" || (p.by || "") === phWho))
     .sort((a, b) => dayIdx(a) - dayIdx(b) || phTaken(a) - phTaken(b));
 }
 function renderPhotos(){
@@ -196,9 +202,10 @@ async function phSaveSel(){
   phMsg(ok === ids.length ? (ok === 1 ? "התמונה נשמרה בטלפון." : ok + " תמונות נשמרו בטלפון.") : "נשמרו " + ok + " מתוך " + ids.length + ".");
 }
 async function phDelSel(){
-  const ids = [...phSel]; if (!ids.length || !db) return;
-  if (!confirm("למחוק " + (ids.length === 1 ? "תמונה אחת" : ids.length + " תמונות") + "? הן יימחקו אצל כל המשפחה.")) return;
-  photos = photos.filter(x => !phSel.has(x.id)); phSelEnd();   // disappear right away
+  const shown = phSel.size; if (!shown || !db) return;
+  const ids = [...new Set([...phSel].flatMap(phDupes))];   // with any duplicate copies
+  if (!confirm("למחוק " + (shown === 1 ? "תמונה אחת" : shown + " תמונות") + "? הן יימחקו אצל כל המשפחה.")) return;
+  photos = photos.filter(x => !ids.includes(x.id)); phSelEnd();   // disappear right away
   phMsg("מוחק...");
   let bad = 0;
   for (let i = 0; i < ids.length; i += 200) {
@@ -206,7 +213,7 @@ async function phDelSel(){
     ids.slice(i, i + 200).forEach(id => { b.delete(doc(db, "photos", id)); b.delete(doc(db, "photoFull", id)); });
     try { await b.commit(); } catch (e) { bad += Math.min(200, ids.length - i); }
   }
-  phMsg(bad ? "לא הצלחתי למחוק " + bad + " תמונות. בדקו את החיבור לאינטרנט ונסו שוב." : (ids.length === 1 ? "התמונה נמחקה." : ids.length + " תמונות נמחקו."));
+  phMsg(bad ? "לא הצלחתי למחוק " + bad + " תמונות. בדקו את החיבור לאינטרנט ונסו שוב." : (shown === 1 ? "התמונה נמחקה." : shown + " תמונות נמחקו."));
 }
 (function(){
   let timer = null, x0 = 0, y0 = 0;
@@ -272,10 +279,11 @@ $("#lbDel").onclick = async () => {
   // One tap + a clear yes/no question (the old "tap again" step was easy to miss).
   if (!confirm("למחוק את התמונה? היא תימחק אצל כל המשפחה.")) return;
   closeLb();
-  photos = photos.filter(x => x.id !== p.id); renderPhotos();   // disappears right away
+  const ids = phDupes(p.id);
+  photos = photos.filter(x => !ids.includes(x.id)); renderPhotos();   // disappears right away
   phMsg("מוחק...");
   try {
-    const b = writeBatch(db); b.delete(doc(db, "photos", p.id)); b.delete(doc(db, "photoFull", p.id)); await b.commit();
+    const b = writeBatch(db); ids.forEach(id => { b.delete(doc(db, "photos", id)); b.delete(doc(db, "photoFull", id)); }); await b.commit();
     phMsg("התמונה נמחקה.");
   } catch (e) {
     phMsg("לא הצלחתי למחוק את התמונה. בדקו את החיבור לאינטרנט ונסו שוב.");
@@ -287,38 +295,43 @@ let exifGps = null;
 async function exifTaken(f){
   exifGps = null;
   try {
-    const buf = await f.slice(0, 256 * 1024).arrayBuffer(); const v = new DataView(buf);
-    if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return 0;
-    let o = 2;
-    while (o + 10 < v.byteLength) {
-      const m = v.getUint16(o), len = v.getUint16(o + 2);
-      if (m === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) {
-        const t = o + 10, le = v.getUint16(t) === 0x4949;
-        const g16 = p => v.getUint16(t + p, le), g32 = p => v.getUint32(t + p, le);
-        const find = (ifd, tags) => { const out = {}; const n = g16(ifd); for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; const tag = g16(e); if (tags.includes(tag)) out[tag] = e; } return out; };
-        const str = e => { const cnt = g32(e + 4); const off = cnt > 4 ? g32(e + 8) : e + 8; let s = ""; for (let i = 0; i < cnt - 1 && t + off + i < v.byteLength; i++) s += String.fromCharCode(v.getUint8(t + off + i)); return s; };
-        const a = find(g32(4), [0x0132, 0x8769, 0x8825]);
-        try {
-          if (a[0x8825] !== undefined) {
-            const gp = find(g32(a[0x8825] + 8), [1, 2, 3, 4]);
-            const rat = e => { const off = g32(e + 8); let r = 0; for (let k = 0; k < 3; k++) { const den = g32(off + k*8 + 4); r += (den ? g32(off + k*8) / den : 0) / Math.pow(60, k); } return r; };
-            if (gp[2] !== undefined && gp[4] !== undefined) {
-              let la = rat(gp[2]), lo = rat(gp[4]);
-              if (gp[1] !== undefined && String.fromCharCode(v.getUint8(t + gp[1] + 8)) === "S") la = -la;
-              if (gp[3] !== undefined && String.fromCharCode(v.getUint8(t + gp[3] + 8)) === "W") lo = -lo;
-              if (la || lo) exifGps = la.toFixed(5) + "," + lo.toFixed(5);
-            }
-          }
-        } catch (e) {}
-        let s = "";
-        if (a[0x8769] !== undefined) { const b = find(g32(a[0x8769] + 8), [0x9003, 0x9004]); if (b[0x9003] !== undefined) s = str(b[0x9003]); else if (b[0x9004] !== undefined) s = str(b[0x9004]); }
-        if (!s && a[0x0132] !== undefined) s = str(a[0x0132]);
-        const mm = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(s);
-        return mm ? Date.UTC(+mm[1], +mm[2] - 1, +mm[3], +mm[4], +mm[5], +mm[6]) - 3600000 : 0;
-      }
-      if ((m & 0xFF00) !== 0xFF00 || m === 0xFFDA) break;
-      o += 2 + len;
+    // Find the EXIF block anywhere near the start (JPEG and HEIC both carry "Exif\0\0" + a TIFF header).
+    const buf = await f.slice(0, 1024 * 1024).arrayBuffer(); const v = new DataView(buf), n = v.byteLength;
+    let t = -1;
+    for (let i = 0; i + 10 < n; i++) {
+      if (v.getUint32(i) === 0x45786966 && v.getUint16(i + 4) === 0 && (v.getUint32(i + 6) === 0x4D4D002A || v.getUint32(i + 6) === 0x49492A00)) { t = i + 6; break; }
     }
+    if (t < 0) return 0;
+    const le = v.getUint16(t) === 0x4949;
+    const g16 = p => v.getUint16(t + p, le), g32 = p => v.getUint32(t + p, le);
+    const find = (ifd, tags) => { const out = {}; const c = g16(ifd); for (let i = 0; i < c; i++) { const e = ifd + 2 + i * 12; const tag = g16(e); if (tags.includes(tag)) out[tag] = e; } return out; };
+    const str = e => { const cnt = g32(e + 4); const off = cnt > 4 ? g32(e + 8) : e + 8; let s = ""; for (let i = 0; i < cnt - 1 && t + off + i < n; i++) s += String.fromCharCode(v.getUint8(t + off + i)); return s; };
+    const a = find(g32(4), [0x0132, 0x8769, 0x8825]);
+    try {
+      if (a[0x8825] !== undefined) {
+        const gp = find(g32(a[0x8825] + 8), [1, 2, 3, 4]);
+        const rat = e => { const off = g32(e + 8); let r = 0; for (let k = 0; k < 3; k++) { const den = g32(off + k*8 + 4); r += (den ? g32(off + k*8) / den : 0) / Math.pow(60, k); } return r; };
+        if (gp[2] !== undefined && gp[4] !== undefined) {
+          let la = rat(gp[2]), lo = rat(gp[4]);
+          if (gp[1] !== undefined && String.fromCharCode(v.getUint8(t + gp[1] + 8)) === "S") la = -la;
+          if (gp[3] !== undefined && String.fromCharCode(v.getUint8(t + gp[3] + 8)) === "W") lo = -lo;
+          if (la || lo) exifGps = la.toFixed(5) + "," + lo.toFixed(5);
+        }
+      }
+    } catch (e) {}
+    let s = "", off = "";
+    if (a[0x8769] !== undefined) {
+      const b = find(g32(a[0x8769] + 8), [0x9003, 0x9004, 0x9011, 0x9012]);
+      if (b[0x9003] !== undefined) { s = str(b[0x9003]); if (b[0x9011] !== undefined) off = str(b[0x9011]); }
+      else if (b[0x9004] !== undefined) { s = str(b[0x9004]); if (b[0x9012] !== undefined) off = str(b[0x9012]); }
+    }
+    if (!s && a[0x0132] !== undefined) s = str(a[0x0132]);
+    const mm = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(s);
+    if (!mm) return 0;
+    // The camera writes its own local time; the offset tells which zone (default: Vienna winter time, +1).
+    const om = /^([+-])(\d{2}):(\d{2})/.exec(off);
+    const offMs = om ? (om[1] === "-" ? -1 : 1) * (+om[2] * 60 + +om[3]) * 60000 : 3600000;
+    return Date.UTC(+mm[1], +mm[2] - 1, +mm[3], +mm[4], +mm[5], +mm[6]) - offMs;
   } catch (e) {}
   return 0;
 }
@@ -344,10 +357,10 @@ async function phUpload(e){
   for (let i = 0; i < files.length; i++) {
     phMsg("מעלה " + (i+1) + " מתוך " + files.length + "...");
     try {
-      const ts = Date.now(), taken = (await exifTaken(files[i])) || files[i].lastModified || ts;
+      const ts = Date.now(), ex = await exifTaken(files[i]), taken = ex || files[i].lastModified || ts;
       const day = phDayFor(taken), gps = exifGps;   // trip day from the capture date, "" if outside the trip
       // Capture time and place ride in the photo id, so the stored fields stay the same.
-      const id = "p" + ts + "_" + taken + (gps ? "g" + gps.replace(",", "_") : "") + "r" + Math.random().toString(36).slice(2,7);
+      const id = "p" + ts + "_" + taken + (ex ? "" : "n") + (gps ? "g" + gps.replace(",", "_") : "") + "r" + Math.random().toString(36).slice(2,7);
       const [thumb, full] = [await toJpeg(files[i], 360, .7), await fullImage(files[i])];
       const b = writeBatch(db);
       b.set(doc(db, "photos", id), { thumb, day, by: uid, ts });
