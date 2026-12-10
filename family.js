@@ -24,10 +24,10 @@ const phMsg = t => { $("#phMsg").textContent = t || ""; };
 const chMsg = t => { $("#chMsg").textContent = t || ""; };
 
 // Keep in step with VERSION in sw.js.
-const APP_VERSION = "2.7";
+const APP_VERSION = "2.8";
 $("#panel-info").insertAdjacentHTML("beforeend", '<p class="note" style="text-align:center">גרסת האפליקציה: ' + APP_VERSION + '</p>');
 
-$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק.";
+$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק. לחיצה ארוכה על תמונה מאפשרת לבחור כמה תמונות ולמחוק אותן יחד.";
 $("#panel-chat .lead").textContent = "הודעות בין כל בני המשפחה. כשמגיעה הודעה חדשה מופיעה נקודה אדומה על הלשונית.";
 
 let db = null, uid = null;
@@ -99,7 +99,7 @@ const viennaDate = ms => { try { return new Intl.DateTimeFormat("en-CA", {timeZo
 const phDayFor = ms => { const d = DAYS.find(x => x.date === viennaDate(ms)); return d ? d.label : ""; };
 const phAR = {};
 const phFlex = ar => "flex:" + ar.toFixed(3) + " 1 " + Math.round(ar * 110) + "px;aspect-ratio:" + ar.toFixed(3);
-document.head.insertAdjacentHTML("beforeend", "<style>.pgrid{display:block}.prow{display:flex;flex-wrap:wrap;gap:4px}.prow::after{content:'';flex:999 1 0}.pgrid .prow button{aspect-ratio:auto;min-width:0}.pgrid img{object-fit:cover}</style>");
+document.head.insertAdjacentHTML("beforeend", "<style>.pgrid{display:block}.prow{display:flex;flex-wrap:wrap;gap:4px}.prow::after{content:'';flex:999 1 0}.pgrid .prow button{aspect-ratio:auto;min-width:0}.pgrid img{object-fit:cover;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;pointer-events:none}.pgrid .prow button{position:relative;-webkit-touch-callout:none;user-select:none}.pgrid.selmode .prow button{opacity:.8}.pgrid .prow button.sel{opacity:1;outline:4px solid var(--accent);outline-offset:-4px}.pgrid .prow button.sel::after{content:'✓';position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}.selbar{position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px);z-index:4;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--surface);border:2px solid var(--accent);border-radius:12px;padding:8px 10px;margin:6px 0}.selbar #selN{font-weight:700;margin-inline-end:auto}</style>");
 let phWho = "all", lbList = [], lbIdx = 0;
 function phVisible(){
   return photos.filter(p => p.thumb && (phFilter === "all" || p.day === phFilter) && (phWho === "all" || (p.by || "") === phWho))
@@ -117,18 +117,74 @@ function renderPhotos(){
   $("#phEmpty").hidden = list.length > 0;
   let html = "", last = null;
   list.forEach(p => {
-    if (p.day !== last) { if (last !== null) html += '</div>'; const d = DAYS.find(x => x.label === p.day); html += '<div class="phsep">'+esc(d ? d.dow+" "+d.label+": "+d.title : "מחוץ לימי הטיול")+'</div><div class="prow">'; last = p.day; }
-    html += '<button type="button" data-p="'+esc(p.id)+'" style="'+phFlex(phAR[p.id] || 1)+'" aria-label="תמונה, '+esc(phWhen(p))+'"><img loading="lazy" alt="" src="'+p.thumb+'"></button>';
+    if (p.day !== last) { if (last !== null) html += '</div>'; const d = DAYS.find(x => x.label === p.day); html += '<div class="phsep">'+esc(d ? d.dow+" "+d.label : "מחוץ לימי הטיול")+'</div><div class="prow">'; last = p.day; }
+    html += '<button type="button" data-p="'+esc(p.id)+'"'+(phSel.has(p.id)?' class="sel"':'')+' style="'+phFlex(phAR[p.id] || 1)+'" aria-label="תמונה, '+esc(phWhen(p))+'"><img loading="lazy" alt="" src="'+p.thumb+'"></button>';
   });
   if (last !== null) html += '</div>';
   $("#pgrid").innerHTML = html;
+  $("#pgrid").classList.toggle("selmode", phSelMode);
+  phSelBar();
   // Keep each photo's own shape: rows are justified, widths follow the width/height ratio.
   $("#pgrid").querySelectorAll("img").forEach(im => {
     const fit = () => { const ar = im.naturalWidth / im.naturalHeight; if (!ar) return; const b = im.parentElement; phAR[b.dataset.p] = ar; b.style.cssText = phFlex(ar); };
     if (im.complete) fit(); else im.onload = fit;
   });
 }
-$("#pgrid").addEventListener("click", e => { const b = e.target.closest("button[data-p]"); if (b) openLb(b.dataset.p); });
+// Long press a photo to pick several, then delete them together.
+let phSelMode = false, phLong = false;
+const phSel = new Set();
+const selBar = document.createElement("div");
+selBar.className = "selbar"; selBar.hidden = true;
+selBar.innerHTML = '<span id="selN"></span><button type="button" class="chip" id="selAll">בחר הכול</button><button type="button" class="primary" id="selDel">מחק</button><button type="button" class="chip" id="selX">ביטול</button>';
+$("#pgrid").insertAdjacentElement("beforebegin", selBar);
+function phSelBar(){
+  selBar.hidden = !phSelMode;
+  $("#selN").textContent = "נבחרו " + phSel.size;
+  $("#selDel").disabled = !phSel.size;
+}
+function phSelToggle(id){
+  if (phSel.has(id)) phSel.delete(id); else phSel.add(id);
+  const b = $("#pgrid").querySelector('button[data-p="'+CSS.escape(id)+'"]'); if (b) b.classList.toggle("sel", phSel.has(id));
+  phSelBar();
+}
+function phSelEnd(){ phSelMode = false; phSel.clear(); renderPhotos(); }
+$("#selX").onclick = phSelEnd;
+$("#selAll").onclick = () => { const all = phVisible().map(p => p.id); if (all.every(id => phSel.has(id))) phSel.clear(); else all.forEach(id => phSel.add(id)); renderPhotos(); };
+$("#selDel").onclick = async () => {
+  const ids = [...phSel]; if (!ids.length || !db) return;
+  if (!confirm("למחוק " + (ids.length === 1 ? "תמונה אחת" : ids.length + " תמונות") + "? הן יימחקו אצל כל המשפחה.")) return;
+  photos = photos.filter(x => !phSel.has(x.id)); phSelEnd();   // disappear right away
+  phMsg("מוחק...");
+  let bad = 0;
+  for (let i = 0; i < ids.length; i += 200) {
+    const b = writeBatch(db);
+    ids.slice(i, i + 200).forEach(id => { b.delete(doc(db, "photos", id)); b.delete(doc(db, "photoFull", id)); });
+    try { await b.commit(); } catch (e) { bad += Math.min(200, ids.length - i); }
+  }
+  phMsg(bad ? "לא הצלחתי למחוק " + bad + " תמונות. בדקו את החיבור לאינטרנט ונסו שוב." : (ids.length === 1 ? "התמונה נמחקה." : ids.length + " תמונות נמחקו."));
+};
+(function(){
+  let timer = null, x0 = 0, y0 = 0;
+  const g = $("#pgrid");
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  g.addEventListener("pointerdown", e => {
+    const b = e.target.closest("button[data-p]"); if (!b) return;
+    phLong = false; x0 = e.clientX; y0 = e.clientY; cancel();
+    timer = setTimeout(() => {
+      timer = null; phLong = true;
+      if (navigator.vibrate) navigator.vibrate(30);
+      if (!phSelMode) { phSelMode = true; phSel.clear(); phSel.add(b.dataset.p); renderPhotos(); } else phSelToggle(b.dataset.p);
+    }, 500);
+  });
+  g.addEventListener("pointermove", e => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) cancel(); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(t => g.addEventListener(t, cancel));
+  g.addEventListener("contextmenu", e => { if (e.target.closest("button[data-p]")) e.preventDefault(); });
+  g.addEventListener("click", e => {
+    const b = e.target.closest("button[data-p]"); if (!b) return;
+    if (phLong) { phLong = false; return; }   // the long press already acted
+    if (phSelMode) phSelToggle(b.dataset.p); else openLb(b.dataset.p);
+  });
+})();
 function openLb(id){
   lbList = phVisible(); lbIdx = lbList.findIndex(p => p.id === id); if (lbIdx < 0) return;
   showLb(); $("#lb").hidden = false; $("#lbClose").focus();
@@ -137,6 +193,7 @@ async function showLb(){
   const cur = lbCur = lbList[lbIdx]; if (!cur) return;
   $("#lbImg").src = cur.thumb; $("#lbFull").hidden = true;
   $("#lbCap").textContent = [phWhen(cur), "📷 " + phName(cur.by)].filter(Boolean).join(" · ");
+  if (cur.gps && /^-?[\d.]+,-?[\d.]+$/.test(cur.gps)) { const a = document.createElement("a"); a.href = "https://www.google.com/maps/search/?api=1&query=" + cur.gps; a.target = "_blank"; a.rel = "noopener"; a.textContent = " · 📍 איפה צולם"; a.style.color = "#fff"; $("#lbCap").appendChild(a); }
   $("#lbCount").textContent = (lbIdx + 1) + " / " + lbList.length;
   $("#lbPrev").disabled = lbIdx <= 0; $("#lbNext").disabled = lbIdx >= lbList.length - 1;
   $("#lbDel").hidden = false; delArm = false; $("#lbDel").textContent = "מחק";
@@ -174,8 +231,10 @@ $("#lbDel").onclick = async () => {
     alert("המחיקה לא הצליחה (" + (e && e.code || "שגיאה") + "). בדקו את החיבור לאינטרנט ונסו שוב.");
   }
 };
-// Capture time from the photo (EXIF, Vienna winter time).
+// Capture time and place from the photo (EXIF, Vienna winter time).
+let exifGps = null;
 async function exifTaken(f){
+  exifGps = null;
   try {
     const buf = await f.slice(0, 256 * 1024).arrayBuffer(); const v = new DataView(buf);
     if (v.byteLength < 4 || v.getUint16(0) !== 0xFFD8) return 0;
@@ -187,7 +246,19 @@ async function exifTaken(f){
         const g16 = p => v.getUint16(t + p, le), g32 = p => v.getUint32(t + p, le);
         const find = (ifd, tags) => { const out = {}; const n = g16(ifd); for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; const tag = g16(e); if (tags.includes(tag)) out[tag] = e; } return out; };
         const str = e => { const cnt = g32(e + 4); const off = cnt > 4 ? g32(e + 8) : e + 8; let s = ""; for (let i = 0; i < cnt - 1 && t + off + i < v.byteLength; i++) s += String.fromCharCode(v.getUint8(t + off + i)); return s; };
-        const a = find(g32(4), [0x0132, 0x8769]);
+        const a = find(g32(4), [0x0132, 0x8769, 0x8825]);
+        try {
+          if (a[0x8825] !== undefined) {
+            const gp = find(g32(a[0x8825] + 8), [1, 2, 3, 4]);
+            const rat = e => { const off = g32(e + 8); let r = 0; for (let k = 0; k < 3; k++) { const den = g32(off + k*8 + 4); r += (den ? g32(off + k*8) / den : 0) / Math.pow(60, k); } return r; };
+            if (gp[2] !== undefined && gp[4] !== undefined) {
+              let la = rat(gp[2]), lo = rat(gp[4]);
+              if (gp[1] !== undefined && String.fromCharCode(v.getUint8(t + gp[1] + 8)) === "S") la = -la;
+              if (gp[3] !== undefined && String.fromCharCode(v.getUint8(t + gp[3] + 8)) === "W") lo = -lo;
+              if (la || lo) exifGps = la.toFixed(5) + "," + lo.toFixed(5);
+            }
+          }
+        } catch (e) {}
         let s = "";
         if (a[0x8769] !== undefined) { const b = find(g32(a[0x8769] + 8), [0x9003, 0x9004]); if (b[0x9003] !== undefined) s = str(b[0x9003]); else if (b[0x9004] !== undefined) s = str(b[0x9004]); }
         if (!s && a[0x0132] !== undefined) s = str(a[0x0132]);
@@ -220,13 +291,17 @@ $("#phIn").onchange = async e => {
     phMsg("מעלה " + (i+1) + " מתוך " + files.length + "...");
     try {
       const ts = Date.now(), taken = (await exifTaken(files[i])) || files[i].lastModified || ts;
-      const day = phDayFor(taken);   // trip day from the capture date, "" if outside the trip
+      const day = phDayFor(taken), gps = exifGps;   // trip day from the capture date, "" if outside the trip
       const id = "p" + ts + "_" + taken + Math.random().toString(36).slice(2,7);
       const [thumb, full] = [await toJpeg(files[i], 360, .7), await fullImage(files[i])];
-      const b = writeBatch(db);
-      b.set(doc(db, "photos", id), { thumb, day, by: uid, ts });
-      b.set(doc(db, "photoFull", id), { data: full, by: uid, ts });
-      await b.commit(); ok++;
+      const save = async withGps => {
+        const b = writeBatch(db);
+        b.set(doc(db, "photos", id), withGps ? { thumb, day, by: uid, ts, gps } : { thumb, day, by: uid, ts });
+        b.set(doc(db, "photoFull", id), { data: full, by: uid, ts });
+        await b.commit();
+      };
+      if (gps) { try { await save(true); } catch (e) { await save(false); } } else await save(false);
+      ok++;
     } catch (err) { console.log("[photos]", err && (err.code || err.message)); }
   }
   $("#phUp").style.pointerEvents = ""; $("#phUp").style.opacity = "";
