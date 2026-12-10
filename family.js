@@ -24,10 +24,10 @@ const phMsg = t => { $("#phMsg").textContent = t || ""; };
 const chMsg = t => { $("#chMsg").textContent = t || ""; };
 
 // Keep in step with VERSION in sw.js.
-const APP_VERSION = "2.9";
+const APP_VERSION = "3.0";
 $("#panel-info").insertAdjacentHTML("beforeend", '<p class="note" style="text-align:center">גרסת האפליקציה: ' + APP_VERSION + '</p>');
 
-$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק. לחיצה ארוכה על תמונה מאפשרת לבחור כמה תמונות, לשמור אותן בטלפון או למחוק אותן יחד.";
+$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק. לחיצה ארוכה על תמונה מאפשרת לבחור כמה תמונות, לשמור אותן בטלפון או למחוק אותן יחד. כדי שיופיע גם מקום הצילום, מעלים דרך ״מהקבצים״.";
 $("#panel-chat .lead").textContent = "הודעות בין כל בני המשפחה. כשמגיעה הודעה חדשה מופיעה נקודה אדומה על הלשונית.";
 
 let db = null, uid = null;
@@ -98,6 +98,24 @@ const dayIdx = p => { const i = DAYS.findIndex(d => d.label === p.day); return i
 const viennaDate = ms => { try { return new Intl.DateTimeFormat("en-CA", {timeZone:"Europe/Vienna"}).format(new Date(ms)); } catch (e) { return new Date(ms).toISOString().slice(0,10); } };
 const phDayFor = ms => { const d = DAYS.find(x => x.date === viennaDate(ms)); return d ? d.label : ""; };
 const phAR = {};
+const phGps = p => { const m = /g(-?\d+\.\d+)_(-?\d+\.\d+)/.exec(p.id || ""); if (m) return m[1] + "," + m[2]; return (p.gps && /^-?[\d.]+,-?[\d.]+$/.test(p.gps)) ? p.gps : ""; };
+// Place name in Hebrew from OpenStreetMap (where Hebrew is known; otherwise the local name). Kept on the phone.
+const placeMem = {};
+async function phPlace(gps){
+  const key = "vienna-place-" + gps;
+  if (placeMem[key] !== undefined) return placeMem[key];
+  try { const c = localStorage.getItem(key); if (c !== null) return placeMem[key] = c; } catch (e) {}
+  const [lat, lon] = gps.split(",");
+  try {
+    const r = await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&namedetails=1&accept-language=he&lat=" + lat + "&lon=" + lon);
+    const j = await r.json(), ad = j.address || {}, nd = j.namedetails || {};
+    const name = nd["name:he"] || j.name || ad.road || "";
+    const area = ad.suburb || ad.city_district || ad.village || ad.town || ad.city || "";
+    const n = [name, area].filter((x, i, a) => x && a.indexOf(x) === i).join(", ");
+    placeMem[key] = n; try { localStorage.setItem(key, n); } catch (e) {}
+    return n;
+  } catch (e) { return ""; }
+}
 const phFlex = ar => "flex:" + ar.toFixed(3) + " 1 " + Math.round(ar * 110) + "px;aspect-ratio:" + ar.toFixed(3);
 document.head.insertAdjacentHTML("beforeend", "<style>.pgrid{display:block}.prow{display:flex;flex-wrap:wrap;gap:4px}.prow::after{content:'';flex:999 1 0}.pgrid .prow button{aspect-ratio:auto;min-width:0}.pgrid img{object-fit:cover;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;pointer-events:none}.pgrid .prow button{position:relative;-webkit-touch-callout:none;user-select:none}.pgrid.selmode{padding-bottom:80px}.pgrid.selmode .prow button{opacity:.8}.pgrid .prow button.sel{opacity:1;outline:4px solid var(--accent);outline-offset:-4px}.pgrid .prow button.sel::after{content:'✓';position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}.selbar{position:fixed;left:8px;right:8px;max-width:624px;margin:0 auto!important;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:7;box-shadow:0 4px 16px rgba(0,0,0,.25);display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--surface);border:2px solid var(--accent);border-radius:12px;padding:8px 10px;margin:6px 0}.selbar #selN{font-weight:700;margin-inline-end:auto}.selbar #selSave{background:var(--pine)}</style>");
 let phWho = "all", lbList = [], lbIdx = 0;
@@ -220,7 +238,13 @@ async function showLb(){
   const cur = lbCur = lbList[lbIdx]; if (!cur) return;
   $("#lbImg").src = cur.thumb; $("#lbFull").hidden = true;
   $("#lbCap").textContent = [phWhen(cur), "📷 " + phName(cur.by)].filter(Boolean).join(" · ");
-  if (cur.gps && /^-?[\d.]+,-?[\d.]+$/.test(cur.gps)) { const a = document.createElement("a"); a.href = "https://www.google.com/maps/search/?api=1&query=" + cur.gps; a.target = "_blank"; a.rel = "noopener"; a.textContent = " · 📍 איפה צולם"; a.style.color = "#fff"; $("#lbCap").appendChild(a); }
+  const gps = phGps(cur);
+  if (gps) {
+    const a = document.createElement("a"); a.href = "https://www.google.com/maps/search/?api=1&query=" + gps; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "📍 איפה צולם"; a.style.cssText = "color:#fff;display:block;text-align:center;margin-top:4px";
+    $("#lbCap").appendChild(a);
+    phPlace(gps).then(n => { if (n && lbCur === cur) a.textContent = "📍 " + n; });
+  }
   $("#lbCount").textContent = (lbIdx + 1) + " / " + lbList.length;
   $("#lbPrev").disabled = lbIdx <= 0; $("#lbNext").disabled = lbIdx >= lbList.length - 1;
   $("#lbDel").hidden = false; delArm = false; $("#lbDel").textContent = "מחק";
@@ -309,32 +333,37 @@ async function fullImage(file){
   for (const [side, q] of [[1600,.8],[1280,.75],[1024,.7],[800,.65]]) { const u = await toJpeg(file, side, q); if (u.length < 950000) return u; }
   throw new Error("too big");
 }
-$("#phIn").onchange = async e => {
-  const files = Array.from(e.target.files || []); e.target.value = "";
+// Second way in: the phone's file manager. The gallery picker on Android often strips the location.
+$("#phUp").insertAdjacentHTML("afterend", '<label class="copy" id="phUp2" for="phIn2" style="padding:8px 12px">+ מהקבצים</label><input type="file" id="phIn2" multiple hidden>');
+async function phUpload(e){
+  const files = Array.from(e.target.files || []).filter(f => !f.type || f.type.startsWith("image/")); e.target.value = "";
   if (!files.length || !db) return;
-  let ok = 0;
-  $("#phUp").style.pointerEvents = "none"; $("#phUp").style.opacity = ".6";
+  let ok = 0, withPlace = 0;
+  const btns = [$("#phUp"), $("#phUp2")];
+  btns.forEach(x => { x.style.pointerEvents = "none"; x.style.opacity = ".6"; });
   for (let i = 0; i < files.length; i++) {
     phMsg("מעלה " + (i+1) + " מתוך " + files.length + "...");
     try {
       const ts = Date.now(), taken = (await exifTaken(files[i])) || files[i].lastModified || ts;
       const day = phDayFor(taken), gps = exifGps;   // trip day from the capture date, "" if outside the trip
-      const id = "p" + ts + "_" + taken + Math.random().toString(36).slice(2,7);
+      // Capture time and place ride in the photo id, so the stored fields stay the same.
+      const id = "p" + ts + "_" + taken + (gps ? "g" + gps.replace(",", "_") : "") + "r" + Math.random().toString(36).slice(2,7);
       const [thumb, full] = [await toJpeg(files[i], 360, .7), await fullImage(files[i])];
-      const save = async withGps => {
-        const b = writeBatch(db);
-        b.set(doc(db, "photos", id), withGps ? { thumb, day, by: uid, ts, gps } : { thumb, day, by: uid, ts });
-        b.set(doc(db, "photoFull", id), { data: full, by: uid, ts });
-        await b.commit();
-      };
-      if (gps) { try { await save(true); } catch (e) { await save(false); } } else await save(false);
-      ok++;
+      const b = writeBatch(db);
+      b.set(doc(db, "photos", id), { thumb, day, by: uid, ts });
+      b.set(doc(db, "photoFull", id), { data: full, by: uid, ts });
+      await b.commit();
+      ok++; if (gps) withPlace++;
     } catch (err) { console.log("[photos]", err && (err.code || err.message)); }
   }
-  $("#phUp").style.pointerEvents = ""; $("#phUp").style.opacity = "";
-  phMsg(ok === files.length ? (ok === 1 ? "התמונה הועלתה." : ok + " תמונות הועלו.") : "הועלו " + ok + " מתוך " + files.length + ". אפשר לנסות שוב את השאר.");
+  btns.forEach(x => { x.style.pointerEvents = ""; x.style.opacity = ""; });
+  let m = ok === files.length ? (ok === 1 ? "התמונה הועלתה." : ok + " תמונות הועלו.") : "הועלו " + ok + " מתוך " + files.length + ". אפשר לנסות שוב את השאר.";
+  if (ok) m += withPlace === ok ? " כולן עם מקום הצילום." : withPlace ? " " + withPlace + " מהן עם מקום הצילום." : (e.target.id === "phIn" ? " הטלפון לא מסר את מקום הצילום. אפשר לנסות דרך ״מהקבצים״." : " בתמונות האלה אין מקום צילום.");
+  phMsg(m);
   if (ok && typeof confetti === "function") confetti($("#phUp"), 14);
-};
+}
+$("#phIn").onchange = phUpload;
+$("#phIn2").onchange = phUpload;
 
 /* ---------- chat ---------- */
 const chSeen = () => { try { return +(localStorage.getItem("vienna-chat-seen") || 0); } catch (e) { return 0; } };
