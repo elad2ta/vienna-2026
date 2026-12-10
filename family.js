@@ -24,17 +24,11 @@ const phMsg = t => { $("#phMsg").textContent = t || ""; };
 const chMsg = t => { $("#chMsg").textContent = t || ""; };
 
 // Keep in step with VERSION in sw.js.
-const APP_VERSION = "2.5";
+const APP_VERSION = "2.6";
 $("#panel-info").insertAdjacentHTML("beforeend", '<p class="note" style="text-align:center">גרסת האפליקציה: ' + APP_VERSION + '</p>');
 
-$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי שעת הצילום. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק.";
+$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק.";
 $("#panel-chat .lead").textContent = "הודעות בין כל בני המשפחה. כשמגיעה הודעה חדשה מופיעה נקודה אדומה על הלשונית.";
-
-// Day picker for uploads.
-(function(){
-  const ti = DAYS.findIndex(d => d.date === today);
-  $("#phDay").innerHTML = DAYS.map((d,i) => '<option value="'+d.label+'"'+(i===(ti>=0?ti:0)?' selected':'')+'>'+d.dow+' '+d.label+'</option>').join("");
-})();
 
 let db = null, uid = null;
 let photos = [], phFilter = "all", lbCur = null, delArm = false;
@@ -101,13 +95,16 @@ const phTaken = p => { const m = /^p\d+_(\d+)/.exec(p.id || ""); return m ? +m[1
 const phWhen = p => { try { return new Intl.DateTimeFormat("he-IL", {weekday:"short", day:"numeric", month:"numeric", hour:"2-digit", minute:"2-digit", timeZone:"Europe/Vienna"}).format(new Date(phTaken(p))); } catch (e) { return ""; } };
 const phName = id => (id && id === uid) ? "אני" : (names[id] || "מישהו");
 const dayIdx = p => { const i = DAYS.findIndex(d => d.label === p.day); return i < 0 ? 99 : i; };
+const viennaDate = ms => { try { return new Intl.DateTimeFormat("en-CA", {timeZone:"Europe/Vienna"}).format(new Date(ms)); } catch (e) { return new Date(ms).toISOString().slice(0,10); } };
+const phDayFor = ms => { const d = DAYS.find(x => x.date === viennaDate(ms)); return d ? d.label : ""; };
 let phWho = "all", lbList = [], lbIdx = 0;
 function phVisible(){
   return photos.filter(p => p.thumb && (phFilter === "all" || p.day === phFilter) && (phWho === "all" || (p.by || "") === phWho))
     .sort((a, b) => dayIdx(a) - dayIdx(b) || phTaken(a) - phTaken(b));
 }
 function renderPhotos(){
-  $("#phFilter").innerHTML = ["all"].concat(DAYS.map(d => d.label)).map(k => '<button type="button" class="chip'+(phFilter===k?' on':'')+'" data-f="'+k+'">'+(k==="all"?"הכול":esc(k))+'</button>').join("");
+  const fk = ["all"].concat(DAYS.map(d => d.label)); if (photos.some(p => p.thumb && !p.day)) fk.push("");
+  $("#phFilter").innerHTML = fk.map(k => '<button type="button" class="chip'+(phFilter===k?' on':'')+'" data-f="'+k+'">'+(k==="all"?"הכול":k===""?"מחוץ לטיול":esc(k))+'</button>').join("");
   $("#phFilter").querySelectorAll(".chip").forEach(b => b.onclick = () => { phFilter = b.dataset.f; renderPhotos(); });
   const people = [...new Set(photos.filter(p => p.thumb).map(p => p.by || ""))];
   if (phWho !== "all" && !people.includes(phWho)) phWho = "all";
@@ -117,7 +114,7 @@ function renderPhotos(){
   $("#phEmpty").hidden = list.length > 0;
   let html = "", last = null;
   list.forEach(p => {
-    if (p.day !== last) { const d = DAYS.find(x => x.label === p.day); html += '<div class="phsep">'+esc(d ? d.dow+" "+d.label+": "+d.title : (p.day || ""))+'</div>'; last = p.day; }
+    if (p.day !== last) { const d = DAYS.find(x => x.label === p.day); html += '<div class="phsep">'+esc(d ? d.dow+" "+d.label+": "+d.title : "מחוץ לימי הטיול")+'</div>'; last = p.day; }
     html += '<button type="button" data-p="'+esc(p.id)+'" aria-label="תמונה, '+esc(phWhen(p))+'"><img loading="lazy" alt="" src="'+p.thumb+'"></button>';
   });
   $("#pgrid").innerHTML = html;
@@ -208,12 +205,13 @@ async function fullImage(file){
 $("#phIn").onchange = async e => {
   const files = Array.from(e.target.files || []); e.target.value = "";
   if (!files.length || !db) return;
-  const day = $("#phDay").value; let ok = 0;
+  let ok = 0;
   $("#phUp").style.pointerEvents = "none"; $("#phUp").style.opacity = ".6";
   for (let i = 0; i < files.length; i++) {
     phMsg("מעלה " + (i+1) + " מתוך " + files.length + "...");
     try {
       const ts = Date.now(), taken = (await exifTaken(files[i])) || files[i].lastModified || ts;
+      const day = phDayFor(taken);   // trip day from the capture date, "" if outside the trip
       const id = "p" + ts + "_" + taken + Math.random().toString(36).slice(2,7);
       const [thumb, full] = [await toJpeg(files[i], 360, .7), await fullImage(files[i])];
       const b = writeBatch(db);
