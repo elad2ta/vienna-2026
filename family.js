@@ -24,10 +24,10 @@ const phMsg = t => { $("#phMsg").textContent = t || ""; };
 const chMsg = t => { $("#chMsg").textContent = t || ""; };
 
 // Keep in step with VERSION in sw.js.
-const APP_VERSION = "3.2";
+const APP_VERSION = "3.3";
 $("#panel-info").insertAdjacentHTML("beforeend", '<p class="note" style="text-align:center">גרסת האפליקציה: ' + APP_VERSION + '</p>');
 
-$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק. לחיצה ארוכה על תמונה מאפשרת לבחור כמה תמונות, לשמור אותן בטלפון, למחוק אותן או להכין מהן אלבום. כדי שיופיע גם מקום הצילום, מעלים דרך ״מהקבצים״.";
+$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק. לחיצה ארוכה על תמונה מאפשרת לבחור כמה תמונות, לשמור אותן בטלפון, למחוק אותן או להכין מהן אלבום או סרטון. כדי שיופיע גם מקום הצילום, מעלים דרך ״מהקבצים״.";
 $("#panel-chat .lead").textContent = "הודעות בין כל בני המשפחה. כשמגיעה הודעה חדשה מופיעה נקודה אדומה על הלשונית.";
 
 let db = null, uid = null;
@@ -159,13 +159,13 @@ let phSelMode = false, phLong = false;
 const phSel = new Set();
 const selBar = document.createElement("div");
 selBar.className = "selbar"; selBar.hidden = true; selBar.setAttribute("dir", "rtl");
-selBar.innerHTML = '<span id="selN"></span><button type="button" class="chip" id="selAll">בחר הכול</button><button type="button" class="primary" id="selSave">שמור</button><button type="button" class="chip" id="selAlbum">📖 אלבום</button><button type="button" class="primary" id="selDel">מחק</button><button type="button" class="chip" id="selX">ביטול</button>';
+selBar.innerHTML = '<span id="selN"></span><button type="button" class="chip" id="selAll">בחר הכול</button><button type="button" class="primary" id="selSave">שמור</button><button type="button" class="chip" id="selAlbum">📖 אלבום</button><button type="button" class="chip" id="selVideo">🎬 סרטון</button><button type="button" class="primary" id="selDel">מחק</button><button type="button" class="chip" id="selX">ביטול</button>';
 document.body.appendChild(selBar);
 document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => { if (phSelMode) phSelEnd(); }));
 function phSelBar(){
   selBar.hidden = !phSelMode;
   $("#selN").textContent = "נבחרו " + phSel.size;
-  $("#selDel").disabled = $("#selSave").disabled = $("#selAlbum").disabled = !phSel.size;
+  $("#selDel").disabled = $("#selSave").disabled = $("#selAlbum").disabled = $("#selVideo").disabled = !phSel.size;
   const all = phVisible();
   $("#selAll").textContent = all.length && all.every(p => phSel.has(p.id)) ? "נקה בחירה" : "בחר הכול";
 }
@@ -181,6 +181,7 @@ selBar.addEventListener("click", e => {
   else if (b.id === "selAll") { const all = phVisible().map(p => p.id); if (all.length && all.every(id => phSel.has(id))) phSel.clear(); else all.forEach(id => phSel.add(id)); renderPhotos(); }
   else if (b.id === "selSave") phSaveSel();
   else if (b.id === "selAlbum") phAlbum(phVisible().filter(p => phSel.has(p.id)));
+  else if (b.id === "selVideo") phVideoMake(phVisible().filter(p => phSel.has(p.id)));
   else if (b.id === "selDel") phDelSel();
 });
 // Save the chosen photos to the phone, full size, one file each.
@@ -371,6 +372,66 @@ async function phAlbum(list){
     phMsg("לא הצלחתי להכין את האלבום. בדקו את החיבור לאינטרנט ונסו שוב.");
   }
   albumBusy = false; $("#phAlbum").disabled = false;
+}
+
+/* ---------- video (snow, day cards and a tune), made on the phone ---------- */
+$("#phAlbum").insertAdjacentHTML("afterend", '<button type="button" class="copy" id="phVideo" style="padding:8px 12px">🎬 סרטון</button>');
+const realTaken = p => /^p\d+_\d+(?!\d|n)/.test(p.id || "") ? phTaken(p) : 0;
+let videoBusy = false;
+$("#phVideo").onclick = async () => {
+  if (videoBusy || !db) return;
+  const list = phVisible(); if (!list.length) { phMsg("אין תמונות לסרטון."); return; }
+  videoBusy = true; $("#phVideo").disabled = true;
+  try {
+    phMsg("בוחר תמונות לסרטון... בפעם הראשונה זה לוקח קצת יותר.");
+    const { pickPhotos } = await import("./video.js");
+    const r = await pickPhotos(list.map(p => ({ id: p.id, thumb: p.thumb, day: p.day, taken: realTaken(p) })), DAYS,
+      { seconds: 120, onProgress: (i, n) => phMsg("בוחר תמונות לסרטון: " + i + " מתוך " + n + "...") });
+    phSelMode = true; phSel.clear(); r.ids.forEach(id => phSel.add(id)); renderPhotos();
+    phMsg("בחרתי " + r.ids.length + " תמונות לסרטון" + (r.detector ? ", קודם כול עם אנשים" : "") + (r.duplicates ? ", בלי " + r.duplicates + " תמונות כפולות או דומות" : "")
+      + ". אפשר להוסיף או להוריד תמונות בנגיעה, ואז ללחוץ על \u201C🎬 סרטון\u201D בפס למטה.");
+  } catch (e) { console.log("[video]", e && e.message); phMsg("לא הצלחתי לבחור תמונות. בדקו את החיבור לאינטרנט ונסו שוב."); }
+  videoBusy = false; $("#phVideo").disabled = false;
+};
+function phVideoMake(list){
+  if (videoBusy || !db || !list.length) return;
+  videoBusy = true;
+  let ctx = null; try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}   // made during the tap, so sound is allowed
+  let stop = false;
+  const ov = document.createElement("div");
+  ov.setAttribute("dir", "rtl");
+  ov.style.cssText = "position:fixed;inset:0;z-index:70;background:#0b1f17;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;color:#f6ecd4;text-align:center";
+  ov.innerHTML = '<canvas id="vidCv" style="max-height:68vh;max-width:100%;aspect-ratio:9/16;border-radius:12px;background:#173d2e"></canvas>'
+    + '<div id="vidMsg" style="font-weight:600">מכין...</div><div id="vidNote" style="font-size:.85rem;opacity:.8">המסך צריך להישאר דולק ועל האפליקציה עד הסוף.</div>'
+    + '<div id="vidBtns" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button type="button" class="chip" id="vidX">ביטול</button></div>';
+  document.body.appendChild(ov);
+  const close = () => { stop = true; ov.remove(); try { ctx && ctx.close(); } catch (e) {} videoBusy = false; };
+  $("#vidX").onclick = close;
+  (async () => {
+    try {
+      const { makeVideo } = await import("./video.js");
+      const photos = list.map(p => ({ day: p.day, src: async () => { try { const s = await getDoc(doc(db, "photoFull", p.id)); if (s.exists()) return s.data().data; } catch (e) {} return p.thumb; } }));
+      const v = await makeVideo({ photos, days: DAYS, ctx, preview: $("#vidCv"), cancelled: () => stop,
+        onProgress: (what, i, n) => { const m = $("#vidMsg"); if (m) m.textContent = what === "מקליט" ? "מקליט את הסרטון: " + Math.floor(i) + " מתוך " + Math.round(n) + " שניות" : what + ": " + i + " מתוך " + n + "..."; } });
+      if (stop) return;
+      const name = "Yael-Bat-Mitzvah-Vienna-2026." + v.ext, file = new File([v.blob], name, { type: v.blob.type });
+      const url = URL.createObjectURL(v.blob);
+      $("#vidNote").remove();
+      $("#vidMsg").textContent = "הסרטון מוכן! (" + (v.blob.size / 1048576).toFixed(0) + " MB)";
+      $("#vidBtns").innerHTML = '<a class="primary" id="vidSave" download="' + name + '" href="' + url + '" style="text-decoration:none">שמירה בטלפון</a>'
+        + (navigator.canShare && navigator.canShare({ files: [file] }) ? '<button type="button" class="primary" id="vidShare" style="background:var(--pine)">שליחה</button>' : '')
+        + '<button type="button" class="chip" id="vidX">סגור</button>';
+      $("#vidX").onclick = close;
+      const sh = $("#vidShare"); if (sh) sh.onclick = () => navigator.share({ files: [file], title: "בת המצווה של יעל, וינה 2026" }).catch(() => {});
+      const cv = $("#vidCv"), vid = document.createElement("video");
+      vid.src = url; vid.controls = true; vid.playsInline = true; vid.style.cssText = cv.style.cssText; cv.replaceWith(vid);
+      if (phSelMode) phSelEnd();
+    } catch (e) {
+      if (stop) return;
+      console.log("[video]", e && e.message);
+      const m = $("#vidMsg"); if (m) m.textContent = "לא הצלחתי להכין את הסרטון. נסו שוב, ושהמסך יישאר על האפליקציה.";
+    }
+  })();
 }
 
 // Second way in: the phone's file manager. The gallery picker on Android often strips the location.

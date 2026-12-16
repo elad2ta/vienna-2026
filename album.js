@@ -48,7 +48,7 @@ function menorah(g, cx, y, lit){
   const gap = 34, base = y + 70;
   g.fillStyle = C.gold; g.fillRect(cx - 4 * gap - 14, base, 8 * gap + 28, 8); g.fillRect(cx - 6, base, 12, 40); g.fillRect(cx - 50, base + 40, 100, 10);
   for (let i = 0; i < 9; i++) {
-    const x = cx + (i - 4) * gap, sh = i === 4, h = sh ? 62 : 46, on = sh || (i < 4 ? 4 - i <= lit : i - 4 <= lit - 4);
+    const x = cx + (i - 4) * gap, sh = i === 4, h = sh ? 62 : 46, on = sh || (i > 4 ? 8 - i : 7 - i) < lit;   // candles go in from the right
     g.fillStyle = on ? "#f6ecd4" : "rgba(246,236,212,.28)"; g.fillRect(x - 5, base - h, 10, h);
     if (on) { g.save(); g.shadowColor = "#ffb52e"; g.shadowBlur = 20; g.fillStyle = "#ffc547";
       g.beginPath(); g.ellipse(x, base - h - 12, 7, 12, 0, 0, Math.PI * 2); g.fill(); g.restore(); }

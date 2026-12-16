@@ -1,7 +1,7 @@
 ﻿// Offline support. Bump VERSION on every change so phones pick up the new version.
-const VERSION = "v3.2";
+const VERSION = "v3.3";
 const CACHE = "vienna-" + VERSION;
-const CORE = ["./", "index.html", "family.js", "album.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
+const CORE = ["./", "index.html", "family.js", "album.js", "video.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 // Only these outside hosts are cached; everything else (Firebase data and sign-in) always goes to the network.
 const CACHE_HOSTS = ["cdnjs.cloudflare.com", "fonts.googleapis.com", "fonts.gstatic.com"];
 const isCacheable = url => url.origin === self.location.origin || CACHE_HOSTS.includes(url.host) || (url.host === "www.gstatic.com" && url.pathname.startsWith("/firebasejs/"));

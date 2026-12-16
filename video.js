@@ -155,7 +155,7 @@ function menorah(g, cx, y, lit, t){
   const gap = 40, base = y;
   g.fillStyle = C.gold; g.fillRect(cx - 4 * gap - 16, base, 8 * gap + 32, 9); g.fillRect(cx - 7, base, 14, 56); g.fillRect(cx - 60, base + 56, 120, 12);
   for (let i = 0; i < 9; i++) {
-    const x = cx + (i - 4) * gap, sh = i === 4, h = sh ? 74 : 54, on = sh || (i < 4 ? 4 - i <= lit : i - 4 <= lit - 4);
+    const x = cx + (i - 4) * gap, sh = i === 4, h = sh ? 74 : 54, on = sh || (i > 4 ? 8 - i : 7 - i) < lit;   // candles go in from the right
     g.fillStyle = on ? C.cream : "rgba(246,236,212,.25)"; g.fillRect(x - 6, base - h, 12, h);
     if (on) { const fl = 1 + .12 * Math.sin(t * 12 + i * 2);
       g.save(); g.shadowColor = "#ffb52e"; g.shadowBlur = 22; g.fillStyle = "#ffc547";
