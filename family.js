@@ -24,7 +24,7 @@ const phMsg = t => { $("#phMsg").textContent = t || ""; };
 const chMsg = t => { $("#chMsg").textContent = t || ""; };
 
 // Keep in step with VERSION in sw.js.
-const APP_VERSION = "3.3";
+const APP_VERSION = "3.4";
 $("#panel-info").insertAdjacentHTML("beforeend", '<p class="note" style="text-align:center">גרסת האפליקציה: ' + APP_VERSION + '</p>');
 
 $("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק. לחיצה ארוכה על תמונה מאפשרת לבחור כמה תמונות, לשמור אותן בטלפון, למחוק אותן או להכין מהן אלבום או סרטון. כדי שיופיע גם מקום הצילום, מעלים דרך ״מהקבצים״.";
@@ -378,21 +378,52 @@ async function phAlbum(list){
 $("#phAlbum").insertAdjacentHTML("afterend", '<button type="button" class="copy" id="phVideo" style="padding:8px 12px">🎬 סרטון</button>');
 const realTaken = p => /^p\d+_\d+(?!\d|n)/.test(p.id || "") ? phTaken(p) : 0;
 let videoBusy = false;
-$("#phVideo").onclick = async () => {
+const yaelGet = () => { try { const v = JSON.parse(localStorage.getItem("vienna-yael")); return Array.isArray(v) && v.length === 128 ? v : null; } catch (e) { return null; } };
+const yaelSet = v => { try { v ? localStorage.setItem("vienna-yael", JSON.stringify(v)) : localStorage.removeItem("vienna-yael"); } catch (e) {} };
+let yaelNone = false;   // "Yael is not in these photos" for this visit
+// Ask once: tap Yael's face among the people who appear most.
+function askYael(ppl){
+  return new Promise(done => {
+    const ov = document.createElement("div");
+    ov.setAttribute("dir", "rtl"); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+    ov.style.cssText = "position:fixed;inset:0;z-index:70;background:rgba(10,30,22,.75);display:flex;align-items:center;justify-content:center;padding:16px";
+    ov.innerHTML = '<div class="card" style="width:100%;max-width:420px;margin:0;border:2px solid var(--gold);padding:16px;text-align:center"><h3 style="font-size:1.3rem;color:var(--pine);margin-bottom:4px">מי זו יעל?</h3>'
+      + '<p style="margin-bottom:12px">נוגעים בפנים של יעל, והסרטון יתמקד בה.</p><div id="yaelFaces" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px"></div>'
+      + '<button type="button" class="chip" id="yaelNo" style="margin-top:14px">יעל לא כאן</button></div>';
+    document.body.appendChild(ov);
+    ppl.forEach(p => {
+      const b = document.createElement("button");
+      b.type = "button"; b.style.cssText = "padding:0;border:3px solid var(--line);border-radius:50%;overflow:hidden;aspect-ratio:1;cursor:pointer;background:var(--line)";
+      b.innerHTML = '<img alt="" src="' + p.face + '" style="width:100%;height:100%;object-fit:cover;display:block">';
+      b.setAttribute("aria-label", "פנים שמופיעות ב־" + p.count + " תמונות");
+      b.onclick = () => { ov.remove(); done(p.mean); };
+      $("#yaelFaces").appendChild(b);
+    });
+    $("#yaelNo").onclick = () => { ov.remove(); done(null); };
+  });
+}
+async function phVideoPick(again){
   if (videoBusy || !db) return;
   const list = phVisible(); if (!list.length) { phMsg("אין תמונות לסרטון."); return; }
   videoBusy = true; $("#phVideo").disabled = true;
   try {
-    phMsg("בוחר תמונות לסרטון... בפעם הראשונה זה לוקח קצת יותר.");
-    const { pickPhotos } = await import("./video.js");
-    const r = await pickPhotos(list.map(p => ({ id: p.id, thumb: p.thumb, day: p.day, taken: realTaken(p) })), DAYS,
-      { seconds: 120, onProgress: (i, n) => phMsg("בוחר תמונות לסרטון: " + i + " מתוך " + n + "...") });
+    phMsg("מחפש את יעל בתמונות... בפעם הראשונה זה לוקח קצת יותר.");
+    const V = await import("./video.js");
+    const rows = list.map(p => ({ id: p.id, thumb: p.thumb, day: p.day, taken: realTaken(p) }));
+    const faces = await V.analyze(rows, (i, n) => phMsg("מחפש את יעל בתמונות: " + i + " מתוך " + n + "..."));
+    if (again) { yaelSet(null); yaelNone = false; }
+    let yael = yaelGet();
+    if (!yael && !yaelNone && faces) { const ppl = V.people(8); if (ppl.length) { yael = await askYael(ppl); if (yael) yaelSet(yael); else yaelNone = true; } }
+    const r = V.pickPhotos(rows, DAYS, { seconds: 120, yael });
     phSelMode = true; phSel.clear(); r.ids.forEach(id => phSel.add(id)); renderPhotos();
-    phMsg("בחרתי " + r.ids.length + " תמונות לסרטון" + (r.detector ? ", קודם כול עם אנשים" : "") + (r.duplicates ? ", בלי " + r.duplicates + " תמונות כפולות או דומות" : "")
-      + ". אפשר להוסיף או להוריד תמונות בנגיעה, ואז ללחוץ על \u201C🎬 סרטון\u201D בפס למטה.");
+    $("#phMsg").innerHTML = esc("בחרתי " + r.ids.length + " תמונות לסרטון" + (yael ? ", " + r.withYael + " מהן עם יעל" : "") + (r.duplicates ? ", בלי " + r.duplicates + " תמונות כפולות או דומות" : "")
+      + ". אפשר להוסיף או להוריד תמונות בנגיעה, ואז ללחוץ על \u201C🎬 סרטון\u201D בפס למטה.")
+      + (faces ? ' <button type="button" class="chip" id="yaelAgain">לבחור את יעל מחדש</button>' : "");
+    const ag = $("#yaelAgain"); if (ag) ag.onclick = () => { phSelEnd(); phVideoPick(true); };
   } catch (e) { console.log("[video]", e && e.message); phMsg("לא הצלחתי לבחור תמונות. בדקו את החיבור לאינטרנט ונסו שוב."); }
   videoBusy = false; $("#phVideo").disabled = false;
-};
+}
+$("#phVideo").onclick = () => phVideoPick(false);
 function phVideoMake(list){
   if (videoBusy || !db || !list.length) return;
   videoBusy = true;
@@ -409,8 +440,9 @@ function phVideoMake(list){
   $("#vidX").onclick = close;
   (async () => {
     try {
-      const { makeVideo } = await import("./video.js");
-      const photos = list.map(p => ({ day: p.day, src: async () => { try { const s = await getDoc(doc(db, "photoFull", p.id)); if (s.exists()) return s.data().data; } catch (e) {} return p.thumb; } }));
+      const { makeVideo, storyOrder } = await import("./video.js");
+      const story = storyOrder(list.map(p => ({ id: p.id, day: p.day, taken: realTaken(p), thumb: p.thumb })), DAYS, yaelGet());
+      const photos = story.map(p => ({ day: p.day, cover: p.cover, yael: p.yael, src: async () => { try { const s = await getDoc(doc(db, "photoFull", p.id)); if (s.exists()) return s.data().data; } catch (e) {} return p.thumb; } }));
       const v = await makeVideo({ photos, days: DAYS, ctx, preview: $("#vidCv"), cancelled: () => stop,
         onProgress: (what, i, n) => { const m = $("#vidMsg"); if (m) m.textContent = what === "מקליט" ? "מקליט את הסרטון: " + Math.floor(i) + " מתוך " + Math.round(n) + " שניות" : what + ": " + i + " מתוך " + n + "..."; } });
       if (stop) return;

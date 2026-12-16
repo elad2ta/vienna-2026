@@ -1,5 +1,5 @@
 ﻿// Offline support. Bump VERSION on every change so phones pick up the new version.
-const VERSION = "v3.3";
+const VERSION = "v3.4";
 const CACHE = "vienna-" + VERSION;
 const CORE = ["./", "index.html", "family.js", "album.js", "video.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 // Only these outside hosts are cached; everything else (Firebase data and sign-in) always goes to the network.
