@@ -1,12 +1,8 @@
-// Trip video: picks the best photos (people first, no near-duplicates), brightens faded ones,
-// and records a vertical video with falling snow, day cards and a cheerful original tune.
+// Trip video: picks the best photos (Yael first, then the family, no near-duplicates), brightens faded ones,
+// and records a vertical video with falling snow, day cards and an original 80s-style Christmas tune.
 // Everything runs on the phone; photos never leave it.
 
-export const cfg = {
-  MP: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14",
-  PERSON: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite",
-  FACE: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
-};
+export const cfg = { FA: "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13" };
 
 const VW = 720, VH = 1280, FPS = 30;
 const T = { intro: 5, day: 2.5, photo: 3, outro: 6.5, fade: 0.6 };
@@ -20,16 +16,17 @@ const canvas = (w, h) => { const c = document.createElement("canvas"); c.width =
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const ease = p => p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
 
-/* ---------------- choosing photos ---------------- */
-async function detectors(){
+/* ---------------- choosing photos: Yael first ---------------- */
+let FA = null;
+async function faceLib(){
+  if (FA) return FA;
   try {
-    const v = await import(cfg.MP + "/vision_bundle.mjs");
-    const fs = await v.FilesetResolver.forVisionTasks(cfg.MP + "/wasm");
-    const person = await v.ObjectDetector.createFromOptions(fs, { baseOptions: { modelAssetPath: cfg.PERSON }, runningMode: "IMAGE", scoreThreshold: 0.35, categoryAllowlist: ["person"], maxResults: 12 });
-    let face = null;
-    try { face = await v.FaceDetector.createFromOptions(fs, { baseOptions: { modelAssetPath: cfg.FACE }, runningMode: "IMAGE", minDetectionConfidence: 0.5 }); } catch (e) {}
-    return { person, face };
-  } catch (e) { console.log("[video] no detector", e && e.message); return null; }
+    const f = await import(cfg.FA + "/dist/face-api.esm.js"), M = cfg.FA + "/model";
+    try { await f.tf.setBackend("webgl"); } catch (e) {}
+    await f.tf.ready();
+    await Promise.all([f.nets.ssdMobilenetv1.loadFromUri(M), f.nets.faceLandmark68Net.loadFromUri(M), f.nets.faceRecognitionNet.loadFromUri(M), f.nets.faceExpressionNet.loadFromUri(M)]);
+    return FA = f;
+  } catch (e) { console.log("[video] no face library", e && e.message); return null; }
 }
 function dhash(im){
   const c = canvas(9, 8), g = c.getContext("2d"); g.drawImage(im, 0, 0, 9, 8);
@@ -38,6 +35,7 @@ function dhash(im){
   return bits;
 }
 const hamming = (a, b) => a.reduce((s, x, i) => s + (x !== b[i]), 0);
+const dist = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s); };
 function quality(im){
   const w = 160, h = Math.round(160 * im.height / im.width), c = canvas(w, h), g = c.getContext("2d"); g.drawImage(im, 0, 0, w, h);
   const d = g.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
@@ -45,58 +43,98 @@ function quality(im){
   const mean = sum / (w * h); let v = 0, lap = 0, n = 0;
   for (let i = 0; i < w * h; i++) v += (L[i] - mean) ** 2;
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; const l = 4 * L[i] - L[i-1] - L[i+1] - L[i-w] - L[i+w]; lap += l * l; n++; }
-  return { sharp: Math.sqrt(lap / n), contrast: Math.sqrt(v / (w * h)), mean };
+  return clamp(Math.sqrt(lap / n) / 25, 0, 1.2) + clamp(Math.sqrt(v / (w * h)) / 60, 0, .8) - (mean < 35 || mean > 235 ? 1 : 0);
+}
+function crop(im, b){
+  const s = Math.max(b.width, b.height) * 1.5, c = canvas(120, 120), g = c.getContext("2d");
+  g.drawImage(im, b.x + b.width / 2 - s / 2, b.y + b.height / 2 - s / 2, s, s, 0, 0, 120, 120);
+  return c.toDataURL("image/jpeg", .85);
+}
+
+// What is in each photo (kept for this visit, so changing the choice is quick).
+const A = new Map();
+let haveFaces = false;
+export async function analyze(photos, onProgress = () => {}){
+  const f = await faceLib(); haveFaces = !!f;
+  for (let i = 0; i < photos.length; i++) {
+    const p = photos[i]; onProgress(i + 1, photos.length);
+    if (A.has(p.id)) continue;
+    try {
+      const im = await loadImg(p.thumb), faces = [];
+      if (f) try {
+        const r = await f.detectAllFaces(im, new f.SsdMobilenetv1Options({ minConfidence: .45 })).withFaceLandmarks().withFaceExpressions().withFaceDescriptors();
+        r.forEach(x => { const b = x.detection.box; faces.push({ desc: Array.from(x.descriptor), happy: x.expressions.happy || 0, area: b.width * b.height / (im.width * im.height), box: { x: b.x, y: b.y, width: b.width, height: b.height }, im }); });
+      } catch (e) {}
+      A.set(p.id, { p, hash: dhash(im), q: quality(im), faces });
+    } catch (e) {}
+  }
+  return haveFaces;
+}
+// The people who appear most, as face pictures, to ask who Yael is.
+export function people(max = 8){
+  const groups = [];
+  A.forEach(a => a.faces.forEach(fc => {
+    if (fc.area < .003) return;
+    let best = null, bd = 9;
+    groups.forEach(g => { const d = dist(g.mean, fc.desc); if (d < bd) { bd = d; best = g; } });
+    if (best && bd < .5) { best.faces.push(fc); best.mean = best.mean.map((v, i) => v + (fc.desc[i] - v) / best.faces.length); }
+    else groups.push({ mean: fc.desc.slice(), faces: [fc] });
+  }));
+  return groups.sort((a, b) => b.faces.length - a.faces.length).slice(0, max).map(g => {
+    const top = g.faces.slice().sort((a, b) => b.area - a.area)[0];
+    return { mean: g.mean, count: g.faces.length, face: crop(top.im, top.box) };
+  });
+}
+function yaelIn(a, yael){
+  if (!yael) return null;
+  let best = null;
+  a.faces.forEach(fc => { if (dist(fc.desc, yael) < .52 && (!best || fc.area > best.area)) best = fc; });
+  return best;
+}
+function score(a, yael){
+  const y = yaelIn(a, yael), n = a.faces.length;
+  return (y ? 6 + Math.min(y.area, .25) * 16 + y.happy * 1.2 : 0) + (n ? 2 + Math.min(n, 5) * .3 : 0) + a.q;
 }
 
 // photos: [{id, thumb, day, taken}] → ids to use, in story order. seconds: target video length.
-export async function pickPhotos(photos, days, { seconds = 120, onProgress = () => {} } = {}){
-  const det = await detectors();
-  const info = [];
-  for (let i = 0; i < photos.length; i++) {
-    onProgress(i + 1, photos.length);
-    const p = photos[i];
-    try {
-      const im = await loadImg(p.thumb);
-      let persons = 0, area = 0, faces = 0;
-      if (det) {
-        try { const r = det.person.detect(im); r.detections.forEach(d => { persons++; area += d.boundingBox.width * d.boundingBox.height / (im.width * im.height); }); } catch (e) {}
-        if (det.face) try { faces = det.face.detect(im).detections.length; } catch (e) {}
-      }
-      const q = quality(im);
-      const people = persons > 0 || faces > 0;
-      const score = (people ? 3 : 0) + Math.min(persons, 4) * .35 + Math.min(faces, 4) * .5 + Math.min(area, .6) * 2
-        + clamp(q.sharp / 25, 0, 1.2) + clamp(q.contrast / 60, 0, .8) - (q.mean < 35 || q.mean > 235 ? 1 : 0);
-      info.push({ p, hash: dhash(im), score, people });
-    } catch (e) {}
-  }
-  // Near-duplicates: keep the best of each group.
+export function pickPhotos(photos, days, { seconds = 120, yael = null } = {}){
+  const info = photos.map(p => A.get(p.id)).filter(Boolean).map(a => ({ a, p: a.p, s: score(a, yael), y: !!yaelIn(a, yael), people: a.faces.length > 0 }));
   const kept = [];
-  info.slice().sort((a, b) => b.score - a.score).forEach(x => {
-    const dup = kept.some(k => { const h = hamming(k.hash, x.hash); return h <= 10 || (h <= 18 && k.p.day === x.p.day && x.p.taken && k.p.taken && Math.abs(x.p.taken - k.p.taken) < 120000); });
+  info.slice().sort((x, z) => z.s - x.s).forEach(x => {
+    const dup = kept.some(k => { const h = hamming(k.a.hash, x.a.hash); return h <= 10 || (h <= 18 && k.p.day === x.p.day && x.p.taken && k.p.taken && Math.abs(x.p.taken - k.p.taken) < 120000); });
     if (!dup) kept.push(x);
   });
-  // How many fit: intro + outro + a card per day + photos.
-  const used = days.filter(d => kept.some(k => k.p.day === d.label));
-  const extra = kept.some(k => !days.some(d => d.label === k.p.day));
+  const used = days.filter(d => kept.some(k => k.p.day === d.label)), extra = kept.some(k => !days.some(d => d.label === k.p.day));
   const n = Math.max(6, Math.floor((seconds - T.intro - T.outro - (used.length + (extra ? 1 : 0)) * T.day) / T.photo));
-  // Share the photos between the days, people first, a few views for atmosphere.
   const groups = {}; kept.forEach(k => (groups[k.p.day] = groups[k.p.day] || []).push(k));
-  const keys = Object.keys(groups), total = kept.length, chosen = [];
-  const quota = {}; keys.forEach(k => quota[k] = Math.min(groups[k].length, Math.max(2, Math.round(n * groups[k].length / total))));
+  const keys = Object.keys(groups), total = kept.length, chosen = [], quota = {};
+  keys.forEach(k => quota[k] = Math.min(groups[k].length, Math.max(2, Math.round(n * groups[k].length / total))));
   let sum = keys.reduce((s, k) => s + quota[k], 0);
   while (sum > n) { const k = keys.filter(k => quota[k] > 1).sort((a, b) => quota[b] - quota[a])[0]; if (!k) break; quota[k]--; sum--; }
   while (sum < n) { const k = keys.filter(k => quota[k] < groups[k].length).sort((a, b) => groups[b].length / quota[b] - groups[a].length / quota[a])[0]; if (!k) break; quota[k]++; sum++; }
   keys.forEach(k => {
-    const g = groups[k].sort((a, b) => b.score - a.score), q = quota[k];
-    const views = Math.max(det ? 1 : q, Math.round(q * .25));
-    const pick = []; let v = 0;
-    g.forEach(x => { if (pick.length >= q) return; if (x.people || v < views || !det) { pick.push(x); if (!x.people) v++; } });
-    g.forEach(x => { if (pick.length < q && !pick.includes(x)) pick.push(x); });
+    const g = groups[k].sort((a, b) => b.s - a.s), q = quota[k], pick = [];
+    const add = (cond, max) => g.forEach(x => { if (pick.length < Math.min(q, max) && cond(x) && !pick.includes(x)) pick.push(x); });
+    add(x => x.y, Math.ceil(q * .75));                       // Yael
+    add(x => x.people, q);                                   // family
+    add(() => true, pick.length + Math.max(1, Math.round(q * .15)));   // a view or two
+    add(() => true, q);
     chosen.push(...pick);
   });
+  return { ids: chosen.map(x => x.p.id), withYael: chosen.filter(x => x.y).length, detector: haveFaces, duplicates: info.length - kept.length };
+}
+// Story order: each day opens with its best photo of Yael; the very best one is the cover.
+export function storyOrder(photos, days, yael = null){
   const order = d => { const i = days.findIndex(x => x.label === d); return i < 0 ? 99 : i; };
-  chosen.sort((a, b) => order(a.p.day) - order(b.p.day) || (a.p.taken || 0) - (b.p.taken || 0));
-  return { ids: chosen.map(x => x.p.id), detector: !!det, duplicates: info.length - kept.length };
+  const rows = photos.map(p => { const a = A.get(p.id); return { p, s: a ? score(a, yael) : 0, y: a ? !!yaelIn(a, yael) : false }; });
+  rows.sort((a, b) => order(a.p.day) - order(b.p.day) || (a.p.taken || 0) - (b.p.taken || 0));
+  const out = [];
+  [...new Set(rows.map(r => r.p.day))].forEach(d => {
+    const g = rows.filter(r => r.p.day === d), lead = g.filter(r => r.y).sort((a, b) => b.s - a.s)[0];
+    if (lead) out.push(lead, ...g.filter(r => r !== lead)); else out.push(...g);
+  });
+  const cover = rows.slice().sort((a, b) => (b.y - a.y) || (b.s - a.s))[0];
+  return out.map(r => Object.assign({}, r.p, { yael: r.y, cover: r === cover }));
 }
 
 /* ---------------- brightening faded photos ---------------- */
@@ -170,47 +208,84 @@ function polaroid(g, src, cx, cy, w, h, rot){
   g.shadowColor = "transparent"; g.drawImage(src, -w / 2, -h / 2, w, h); g.restore();
 }
 
-/* ---------------- music: an original cheerful tune with bells ---------------- */
+/* ---------------- music: an original 80s-style Christmas pop tune (synths, sleigh bells, drum machine) ---------------- */
 const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
-const N = s => { if (s === "-") return null; const m = /^([A-G])(#?)(\d)$/.exec(s); return 12 * (+m[3] + 1) + { C:0, D:2, E:4, F:5, G:7, A:9, B:11 }[m[1]] + (m[2] ? 1 : 0); };
-const MEL_A = ["F#5 A5 A5 F#5 D5 - E5 F#5", "E5 - C#5 E5 A5 - G5 F#5", "F#5 D5 B4 D5 F#5 - A5 -", "G5 F#5 E5 D5 E5 - - -",
-               "F#5 A5 B5 A5 F#5 - D5 E5", "E5 C#5 E5 A5 G5 F#5 E5 -", "D5 E5 F#5 G5 A5 - C#5 -", "D5 - - - A4 D5 F#5 -"];
-const MEL_B = ["B5 - A5 G5 B5 - D6 -", "A5 F#5 D5 F#5 A5 - - -", "G5 - E5 G5 B5 A5 G5 -", "E5 F#5 G5 E5 C#5 - A4 -",
-               "B5 A5 G5 A5 B5 - D6 B5", "A5 - F#5 A5 D6 - A5 -", "G5 F#5 E5 G5 E5 C#5 A4 C#5", "D5 - F#5 - D5 - - -"];
-const CH_A = [["D"], ["A"], ["Bm"], ["G"], ["D"], ["A"], ["G", "A"], ["D"]];
-const CH_B = [["G"], ["D"], ["Em"], ["A"], ["G"], ["D"], ["Em", "A"], ["D"]];
-const CHORD = { D:[50,54,57], A:[45,49,52], Bm:[47,50,54], G:[43,47,50], Em:[40,43,47] };
+const N = s => { const m = /^([A-G])(#?)(\d)$/.exec(s); return 12 * (+m[3] + 1) + { C:0, D:2, E:4, F:5, G:7, A:9, B:11 }[m[1]] + (m[2] ? 1 : 0); };
+// [note, beats]; "-" is a rest. Four bars each, over D – Bm – Em – A.
+const VERSE = [
+  [["A4",.5],["D5",.5],["E5",.5],["F#5",1],["E5",.5],["D5",1]], [["D5",.5],["C#5",.5],["B4",1],["F#4",1.5],["-",.5]],
+  [["G4",.5],["B4",.5],["E5",1],["D5",.5],["E5",.5],["G5",1]], [["F#5",1],["E5",1],["C#5",1],["A4",1]],
+  [["A4",.5],["D5",.5],["E5",.5],["F#5",1],["A5",.5],["B5",1]], [["A5",.5],["F#5",.5],["D5",1],["B4",1.5],["-",.5]],
+  [["B4",.5],["E5",.5],["G5",1],["F#5",.5],["E5",.5],["D5",1]], [["E5",1.5],["F#5",.5],["E5",2]] ];
+const CHORUS = [
+  [["F#5",1],["A5",1],["B5",1],["A5",1]], [["F#5",1.5],["D5",.5],["B4",2]],
+  [["G5",1],["B5",1],["A5",1],["G5",.5],["F#5",.5]], [["E5",2],["C#5",1],["A4",1]],
+  [["F#5",1],["A5",1],["D6",1],["C#6",.5],["B5",.5]], [["A5",1.5],["F#5",.5],["D5",2]],
+  [["E5",1],["G5",1],["F#5",1],["E5",1]], [["D5",3],["-",1]] ];
+const PROG = ["D", "Bm", "Em", "A"];
+const CHORD = { D:[62,66,69], Bm:[59,62,66], Em:[59,64,67], A:[57,61,64] };
+const ROOT = { D:38, Bm:35, Em:40, A:33 };
 
 function music(ctx, dest, start, dur){
-  const bpm = 132, beat = 60 / bpm, bar = beat * 4, master = ctx.createGain(), comp = ctx.createDynamicsCompressor();
-  master.gain.setValueAtTime(0, start); master.gain.linearRampToValueAtTime(.8, start + .3);
-  master.gain.setValueAtTime(.8, start + dur - 3); master.gain.linearRampToValueAtTime(0, start + dur);
+  const bpm = 108, beat = 60 / bpm, bar = beat * 4;
+  const master = ctx.createGain(), comp = ctx.createDynamicsCompressor();
+  master.gain.setValueAtTime(0, start); master.gain.linearRampToValueAtTime(.75, start + 1.5);
+  master.gain.setValueAtTime(.75, start + dur - 3.5); master.gain.linearRampToValueAtTime(0, start + dur);
   master.connect(comp); comp.connect(dest);
+  // a little room (gated 80s reverb for the snare, a softer one for the rest)
+  const ir = (len, decay) => { const b = ctx.createBuffer(2, ctx.sampleRate * len, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, decay); } return b; };
+  const room = ctx.createConvolver(); room.buffer = ir(2.2, 3); const roomG = ctx.createGain(); roomG.gain.value = .28; room.connect(roomG); roomG.connect(master);
+  const gate = ctx.createConvolver(); gate.buffer = ir(.35, .6); const gateG = ctx.createGain(); gateG.gain.value = .5; gate.connect(gateG); gateG.connect(master);
   const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-  const env = (node, t, a, peak, d) => { node.gain.setValueAtTime(0, t); node.gain.linearRampToValueAtTime(peak, t + a); node.gain.exponentialRampToValueAtTime(.0001, t + a + d); };
-  const bell = (m, t, vol, d = .9) => { [[1, 1], [2.76, .25], [5.4, .08]].forEach(([r, v]) => { const o = ctx.createOscillator(), gg = ctx.createGain(); o.type = "sine"; o.frequency.value = NOTE(m) * r; env(gg, t, .004, vol * v, d / r); o.connect(gg); gg.connect(master); o.start(t); o.stop(t + d + .1); }); };
-  const pluck = (m, t, vol) => { const o = ctx.createOscillator(), gg = ctx.createGain(), f = ctx.createBiquadFilter(); o.type = "triangle"; o.frequency.value = NOTE(m); f.type = "lowpass"; f.frequency.value = 1800; env(gg, t, .005, vol, .28); o.connect(f); f.connect(gg); gg.connect(master); o.start(t); o.stop(t + .4); };
-  const bass = (m, t) => { const o = ctx.createOscillator(), gg = ctx.createGain(); o.type = "triangle"; o.frequency.value = NOTE(m - 12); env(gg, t, .01, .5, beat * .9); o.connect(gg); gg.connect(master); o.start(t); o.stop(t + beat); };
-  const kick = t => { const o = ctx.createOscillator(), gg = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + .12); env(gg, t, .002, .7, .16); o.connect(gg); gg.connect(master); o.start(t); o.stop(t + .2); };
-  const hiss = (t, vol, freq, d) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), gg = ctx.createGain(); s.buffer = noise; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = 1.2; env(gg, t, .002, vol, d); s.connect(f); f.connect(gg); gg.connect(master); s.start(t, Math.random() * .5); s.stop(t + d + .05); };
-  const bars = Math.ceil(dur / bar) + 1, form = ["I", "I", "A", "B", "A", "B", "A2", "B", "A2", "B", "A", "B", "A2", "B", "A", "B", "A2", "B"];
-  for (let b = 0; b < bars; b++) {
+  const out = (node, wet = 0) => { node.connect(master); if (wet) { const s = ctx.createGain(); s.gain.value = wet; node.connect(s); s.connect(room); } };
+  const env = (gn, t, a, peak, hold, rel) => { gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(peak, t + a); gn.gain.setValueAtTime(peak, t + a + hold); gn.gain.exponentialRampToValueAtTime(.0001, t + a + hold + rel); };
+
+  // warm pad: detuned saws through a soft filter
+  const pad = (notes, t, len, bright) => notes.forEach(m => [-7, 0, 7].forEach(dt => {
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), gn = ctx.createGain();
+    o.type = "sawtooth"; o.frequency.value = NOTE(m); o.detune.value = dt; f.type = "lowpass"; f.frequency.value = bright ? 2200 : 1300; f.Q.value = .4;
+    env(gn, t, .35, .022, len - .5, .6); o.connect(f); f.connect(gn); out(gn, .5); o.start(t); o.stop(t + len + .7); }));
+  // 80s electric piano / bell (FM)
+  const ep = (m, t, vol, len) => {
+    const c = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), gn = ctx.createGain();
+    c.frequency.value = NOTE(m); mod.frequency.value = NOTE(m) * 14; mg.gain.setValueAtTime(NOTE(m) * 1.4, t); mg.gain.exponentialRampToValueAtTime(1, t + .4);
+    mod.connect(mg); mg.connect(c.frequency); env(gn, t, .003, vol, .02, len); c.connect(gn); out(gn, .6);
+    c.start(t); mod.start(t); c.stop(t + len + .1); mod.stop(t + len + .1); };
+  // lead synth: soft square with vibrato, doubled by a bell an octave up
+  const lead = (m, t, len) => {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), gn = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+    o.type = "square"; o2.type = "sawtooth"; o.frequency.value = o2.frequency.value = NOTE(m); o2.detune.value = 8;
+    lfo.frequency.value = 5.5; lg.gain.value = 6; lfo.connect(lg); lg.connect(o.detune); lg.connect(o2.detune);
+    f.type = "lowpass"; f.frequency.setValueAtTime(3200, t); f.frequency.exponentialRampToValueAtTime(1500, t + len);
+    env(gn, t, .02, .07, Math.max(.05, len - .12), .25); o.connect(f); o2.connect(f); f.connect(gn); out(gn, .55);
+    [o, o2, lfo].forEach(x => { x.start(t); x.stop(t + len + .4); });
+    ep(m + 12, t, .045, .9); };
+  const bass = (m, t, len) => {
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), gn = ctx.createGain();
+    o.type = "sawtooth"; o.frequency.value = NOTE(m); f.type = "lowpass"; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(250, t + len);
+    env(gn, t, .005, .3, len * .6, .08); o.connect(f); f.connect(gn); out(gn); o.start(t); o.stop(t + len + .1); };
+  const kick = t => { const o = ctx.createOscillator(), gn = ctx.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + .14); env(gn, t, .002, .8, .01, .2); o.connect(gn); out(gn); o.start(t); o.stop(t + .3); };
+  const nz = (t, vol, type, freq, q, rel, send) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), gn = ctx.createGain(); s.buffer = noise; f.type = type; f.frequency.value = freq; f.Q.value = q; env(gn, t, .001, vol, .005, rel); s.connect(f); f.connect(gn); out(gn); if (send) gn.connect(send); s.start(t, Math.random() * .5); s.stop(t + rel + .1); };
+  const snare = t => { nz(t, .32, "bandpass", 1900, .8, .16, gate); const o = ctx.createOscillator(), gn = ctx.createGain(); o.frequency.value = 190; env(gn, t, .001, .18, .01, .08); o.connect(gn); out(gn); o.start(t); o.stop(t + .15); };
+  const hat = (t, v) => nz(t, v, "highpass", 8000, .7, .04);
+  const sleigh = (t, v) => { nz(t, v, "bandpass", 6500, 3, .09); nz(t + .012, v * .7, "bandpass", 9500, 4, .07); };
+
+  // Form: intro, verse, chorus, verse, chorus, chorus... (a bar is 4 beats over D – Bm – Em – A)
+  const plan = []; ["intro", "verse", "chorus", "verse", "chorus", "chorus", "verse", "chorus"].forEach(sec => { for (let i = 0; i < (sec === "intro" ? 4 : 8); i++) plan.push([sec, i]); });
+  for (let b = 0; b * bar < dur + bar; b++) {
     const t0 = start + b * bar; if (t0 > start + dur) break;
-    const sec = b < 2 ? "I" : form[2 + Math.floor((b - 2) / 8) % (form.length - 2)];
-    const intro = b < 2, i8 = intro ? 0 : (b - 2) % 8, isB = !intro && sec === "B";
-    const chords = intro ? (b === 0 ? ["D"] : ["A"]) : (isB ? CH_B : CH_A)[i8];
-    // bass and the off-beat chord
-    for (let q = 0; q < 4; q++) {
-      const t = t0 + q * beat, ch = CHORD[chords[chords.length > 1 && q >= 2 ? 1 : 0]];
-      if (q % 2 === 0) bass(ch[0], t); else ch.forEach(m => pluck(m + 12, t, .07));
-      if (!intro) { if (q % 2 === 0) kick(t); else hiss(t, .22, 1800, .12); }
-      hiss(t + beat / 2, isB ? .07 : .04, 9000, .05);                 // shaker
-      if (isB) hiss(t, .05, 7000, .2);                                    // sleigh bells
+    const [sec, i] = plan[b % plan.length], ch = PROG[b % 4], last = t0 + bar > start + dur - 2;
+    pad(CHORD[ch], t0, bar, sec === "chorus");
+    if (sec === "intro") { CHORD[ch].concat(CHORD[ch][0] + 12).forEach((m, k) => ep(m + 12, t0 + k * beat, .07, 1.2)); }
+    for (let e = 0; e < 8; e++) {                       // eighth notes
+      const t = t0 + e * beat / 2;
+      if (sec !== "intro" || b >= 2) { bass(ROOT[ch] + (e % 2 ? 12 : 0), t, beat / 2); hat(t, e % 2 ? .05 : .035); }
+      sleigh(t, sec === "chorus" ? .05 : .03); sleigh(t + beat / 4, sec === "chorus" ? .035 : .02);
     }
-    if (intro) { CHORD[chords[0]].forEach((m, k) => bell(m + 24, t0 + k * beat * .5, .18)); continue; }
-    const mel = (isB ? MEL_B : MEL_A)[i8].split(" ");
-    mel.forEach((s, k) => { const m = N(s); if (m === null) return; const t = t0 + k * beat / 2;
-      bell(m, t, .26); if (sec === "A2") bell(m + 12, t, .08, .5); });
+    if (sec !== "intro") { kick(t0); kick(t0 + beat * 1.5); kick(t0 + beat * 2); snare(t0 + beat); snare(t0 + beat * 3); }
+    if (sec === "intro") continue;
+    let t = t0; (sec === "chorus" ? CHORUS : VERSE)[i].forEach(([s, d]) => { if (s !== "-") lead(N(s), t, d * beat * .95); t += d * beat; });
+    if (last) { CHORD.D.forEach(m => ep(m + 12, t0 + bar, .06, 2.5)); }
   }
 }
 
@@ -224,19 +299,20 @@ export async function makeVideo({ photos, days, ctx, title = "בת המצווה 
     if (cancelled()) throw new Error("cancelled");
     onProgress("מכין תמונות", i + 1, photos.length);
     try { const im = await loadImg(await photos[i].src()); const fg = enhance(im, VW * 1.15, VH * .9);
-      items.push({ fg, bg: backdrop(fg), day: photos[i].day }); } catch (e) {}
+      items.push({ fg, bg: backdrop(fg), day: photos[i].day, cover: !!photos[i].cover, yael: !!photos[i].yael }); } catch (e) {}
   }
   if (!items.length) throw new Error("no photos");
   // Timeline
   const seg = []; let t = 0;
   const add = (type, dur, extra) => { seg.push(Object.assign({ type, t0: t, dur }, extra)); t += dur; };
-  add("intro", T.intro, { cover: items.slice().sort((a, b) => (b.fg.width / b.fg.height < 1) - (a.fg.width / a.fg.height < 1))[0] });
+  add("intro", T.intro, { cover: items.find(it => it.cover) || items.slice().sort((a, b) => (b.fg.width / b.fg.height < 1) - (a.fg.width / a.fg.height < 1))[0] });
   let last = null, k = 0;
   items.forEach(it => {
     if (it.day !== last) { add("day", T.day, { d: days.find(x => x.label === it.day) || null }); last = it.day; }
     add("photo", T.photo, { it, k: k++ });
   });
-  const pick = items.length <= 4 ? items : [0, 1, 2, 3].map(j => items[Math.floor((j + .5) * items.length / 4)]);
+  const pool = items.filter(it => it.yael).length >= 4 ? items.filter(it => it.yael) : items;
+  const pick = pool.length <= 4 ? pool : [0, 1, 2, 3].map(j => pool[Math.floor((j + .5) * pool.length / 4)]);
   add("outro", T.outro, { pick });
   const total = t;
 
