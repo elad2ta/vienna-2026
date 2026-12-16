@@ -24,10 +24,10 @@ const phMsg = t => { $("#phMsg").textContent = t || ""; };
 const chMsg = t => { $("#chMsg").textContent = t || ""; };
 
 // Keep in step with VERSION in sw.js.
-const APP_VERSION = "3.1";
+const APP_VERSION = "3.2";
 $("#panel-info").insertAdjacentHTML("beforeend", '<p class="note" style="text-align:center">גרסת האפליקציה: ' + APP_VERSION + '</p>');
 
-$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק. לחיצה ארוכה על תמונה מאפשרת לבחור כמה תמונות, לשמור אותן בטלפון או למחוק אותן יחד. כדי שיופיע גם מקום הצילום, מעלים דרך ״מהקבצים״.";
+$("#panel-photo .lead").textContent = "כל המשפחה רואה את התמונות כאן, וכל אחד יכול להוסיף ולמחוק. התמונות מסודרות לפי מועד הצילום, כך שאפשר להעלות גם אחרי הטיול, וכל תמונה תיכנס ליום שלה. לוחצים על תמונה כדי להגדיל, לדפדף, לשמור או למחוק. לחיצה ארוכה על תמונה מאפשרת לבחור כמה תמונות, לשמור אותן בטלפון, למחוק אותן או להכין מהן אלבום. כדי שיופיע גם מקום הצילום, מעלים דרך ״מהקבצים״.";
 $("#panel-chat .lead").textContent = "הודעות בין כל בני המשפחה. כשמגיעה הודעה חדשה מופיעה נקודה אדומה על הלשונית.";
 
 let db = null, uid = null;
@@ -159,13 +159,13 @@ let phSelMode = false, phLong = false;
 const phSel = new Set();
 const selBar = document.createElement("div");
 selBar.className = "selbar"; selBar.hidden = true; selBar.setAttribute("dir", "rtl");
-selBar.innerHTML = '<span id="selN"></span><button type="button" class="chip" id="selAll">בחר הכול</button><button type="button" class="primary" id="selSave">שמור</button><button type="button" class="primary" id="selDel">מחק</button><button type="button" class="chip" id="selX">ביטול</button>';
+selBar.innerHTML = '<span id="selN"></span><button type="button" class="chip" id="selAll">בחר הכול</button><button type="button" class="primary" id="selSave">שמור</button><button type="button" class="chip" id="selAlbum">📖 אלבום</button><button type="button" class="primary" id="selDel">מחק</button><button type="button" class="chip" id="selX">ביטול</button>';
 document.body.appendChild(selBar);
 document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => { if (phSelMode) phSelEnd(); }));
 function phSelBar(){
   selBar.hidden = !phSelMode;
   $("#selN").textContent = "נבחרו " + phSel.size;
-  $("#selDel").disabled = $("#selSave").disabled = !phSel.size;
+  $("#selDel").disabled = $("#selSave").disabled = $("#selAlbum").disabled = !phSel.size;
   const all = phVisible();
   $("#selAll").textContent = all.length && all.every(p => phSel.has(p.id)) ? "נקה בחירה" : "בחר הכול";
 }
@@ -180,6 +180,7 @@ selBar.addEventListener("click", e => {
   if (b.id === "selX") phSelEnd();
   else if (b.id === "selAll") { const all = phVisible().map(p => p.id); if (all.length && all.every(id => phSel.has(id))) phSel.clear(); else all.forEach(id => phSel.add(id)); renderPhotos(); }
   else if (b.id === "selSave") phSaveSel();
+  else if (b.id === "selAlbum") phAlbum(phVisible().filter(p => phSel.has(p.id)));
   else if (b.id === "selDel") phDelSel();
 });
 // Save the chosen photos to the phone, full size, one file each.
@@ -346,6 +347,32 @@ async function fullImage(file){
   for (const [side, q] of [[1600,.8],[1280,.75],[1024,.7],[800,.65]]) { const u = await toJpeg(file, side, q); if (u.length < 950000) return u; }
   throw new Error("too big");
 }
+/* ---------- album (PDF to send to the family) ---------- */
+$("#phUp").parentElement.insertAdjacentHTML("beforeend", '<button type="button" class="copy" id="phAlbum" style="padding:8px 12px">📖 אלבום</button>');
+$("#phAlbum").onclick = () => phAlbum(phVisible());
+let albumBusy = false;
+async function phAlbum(list){
+  if (albumBusy || !db) return;
+  if (!list.length) { phMsg("אין תמונות לאלבום."); return; }
+  albumBusy = true; $("#phAlbum").disabled = true;
+  try {
+    const { makeAlbum } = await import("./album.js");
+    const photos = list.map(p => ({ day: p.day, src: async () => { try { const s = await getDoc(doc(db, "photoFull", p.id)); if (s.exists()) return s.data().data; } catch (e) {} return p.thumb; } }));
+    const { blob } = await makeAlbum({ photos, days: DAYS, onProgress: (what, i, n) => phMsg("מכין את האלבום: " + what + (n > 1 ? " " + Math.min(i, Math.round(n)) + " מתוך " + Math.round(n) : "") + "...") });
+    if (phSelMode) phSelEnd();
+    const name = "Yael-Bat-Mitzvah-Vienna-2026.pdf", file = new File([blob], name, { type: "application/pdf" });
+    const url = URL.createObjectURL(blob), mb = (blob.size / 1048576).toFixed(1);
+    $("#phMsg").innerHTML = 'האלבום מוכן (' + mb + ' MB). <a class="copy" id="albSave" download="' + name + '" href="' + url + '">שמירה בטלפון</a>'
+      + (navigator.canShare && navigator.canShare({ files: [file] }) ? ' <button type="button" class="copy" id="albShare">שליחה</button>' : '');
+    const sh = $("#albShare");
+    if (sh) sh.onclick = () => navigator.share({ files: [file], title: "בת המצווה של יעל, וינה 2026" }).catch(() => {});
+  } catch (e) {
+    console.log("[album]", e && e.message);
+    phMsg("לא הצלחתי להכין את האלבום. בדקו את החיבור לאינטרנט ונסו שוב.");
+  }
+  albumBusy = false; $("#phAlbum").disabled = false;
+}
+
 // Second way in: the phone's file manager. The gallery picker on Android often strips the location.
 $("#phUp").insertAdjacentHTML("afterend", '<label class="copy" id="phUp2" for="phIn2" style="padding:8px 12px">+ מהקבצים</label><input type="file" id="phIn2" multiple hidden>');
 async function phUpload(e){
